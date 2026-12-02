@@ -91,7 +91,7 @@ export function removeTree(tree) {
 // Readies a stage's model for the scene. A young stage is scaled up to the scene's size in the geometry
 // itself, so the wind in its leaves and the feedback leaves work in metres as on stage 4, and its own patch
 // of soil is left out (the island has its own ground, as under the stage 4 tree). Every stage's trunk is
-// then made round (roundTrunk) and its canopy shaped to look right from every side (canopy-shape.js).
+// then made round (roundTrunk), its roots stretched out over the ground (stretchRoots) and its canopy shaped to look right from every side (canopy-shape.js).
 // pause: awaited between the steps (scene.js passes the next frame while the scene runs, so the work is
 // spread over frames and the scene keeps moving).
 export async function prepareStageTree(tree, stage, pause = async () => {}) {
@@ -114,6 +114,7 @@ export async function prepareStageTree(tree, stage, pause = async () => {}) {
   }
   await pause();
   roundTrunk(tree);
+  stretchRoots(tree);
   await shapeCanopy(tree, pause);
   return tree;
 }
@@ -182,7 +183,9 @@ function trunkAt(bands, y) {
   return bands[bands.length - 1];
 }
 
-export function roundTrunk(tree) {
+// The tree's meshes, its wood meshes (no leaves) and the wood's points in the tree's own coordinates (the bark,
+// or all the wood if no material is named bark), with the height of the highest.
+function woodOf(tree) {
   tree.updateMatrixWorld(true);
   const toTree = new T.Matrix4().copy(tree.matrixWorld).invert();
   const meshes = [];
@@ -202,6 +205,69 @@ export function roundTrunk(tree) {
       top = Math.max(top, point.y);
     }
   }
+  return { toTree, meshes, wood, points, top };
+}
+
+// A packed (quantised) model's positions, unpacked into plain numbers before its shape is changed.
+function editablePositions(geometry) {
+  let position = geometry.attributes.position;
+  if (position.array instanceof Float32Array && !position.isInterleavedBufferAttribute) return position;
+  const unpacked = new Float32Array(position.count * 3);
+  for (let j = 0; j < position.count; j++) {
+    unpacked[j * 3] = position.getX(j); unpacked[j * 3 + 1] = position.getY(j); unpacked[j * 3 + 2] = position.getZ(j);
+  }
+  position = new T.BufferAttribute(unpacked, 3);
+  geometry.setAttribute('position', position);
+  return position;
+}
+
+// The roots stretched out further over the ground: the wood near the ground that reaches out past the trunk
+// (the buttress roots) is moved out from the trunk's middle, ROOT_STRETCH times as far past the trunk's
+// surface at the ground, fading to as modelled by ROOT_TOP of the tree's height, so the trunk keeps its
+// thickness and only the roots grow longer. The trunk's middle and thickness are those just above the roots
+// (measureTrunk's lowest band).
+const ROOT_STRETCH = 1.5;
+const ROOT_FULL = 0.015, ROOT_TOP = 0.1;
+export function stretchRoots(tree) {
+  const { toTree, wood, points, top } = woodOf(tree);
+  if (!points.length || !(top > 0)) return tree;
+  const bands = measureTrunk(points, top);
+  if (bands.length < 3) return tree;
+  const base = bands[0];
+  const radius = (base.across + base.deep) / 2;
+  const point = new T.Vector3();
+  const reshaped = new Set();
+  for (const mesh of wood) {
+    if (reshaped.has(mesh.geometry)) continue;
+    reshaped.add(mesh.geometry);
+    const toTreeFromMesh = new T.Matrix4().multiplyMatrices(toTree, mesh.matrixWorld);
+    const toMesh = toTreeFromMesh.clone().invert();
+    let position = mesh.geometry.attributes.position;
+    let changed = false;
+    for (let i = 0; i < position.count; i++) {
+      point.fromBufferAttribute(position, i).applyMatrix4(toTreeFromMesh);
+      const share = 1 - smoothStep(ROOT_FULL * top, ROOT_TOP * top, point.y);
+      if (share <= 0) continue;
+      const fromX = point.x - base.x, fromZ = point.z - base.z;
+      const out = Math.hypot(fromX, fromZ);
+      if (out <= radius) continue;
+      const stretched = radius + (out - radius) * (1 + (ROOT_STRETCH - 1) * share);
+      position = editablePositions(mesh.geometry);
+      point.set(base.x + fromX * stretched / out, point.y, base.z + fromZ * stretched / out).applyMatrix4(toMesh);
+      position.setXYZ(i, point.x, point.y, point.z);
+      changed = true;
+    }
+    if (!changed) continue;
+    position.needsUpdate = true;
+    mesh.geometry.computeBoundingBox();
+    mesh.geometry.computeBoundingSphere();
+  }
+  return tree;
+}
+
+export function roundTrunk(tree) {
+  const { toTree, meshes, points, top } = woodOf(tree);
+  const point = new T.Vector3();
   if (!points.length || !(top > 0)) return tree;
   const bands = measureTrunk(points, top);
   if (bands.length < 3) return tree;
@@ -248,15 +314,7 @@ export function roundTrunk(tree) {
       const widenX = 1 + (Math.min(MAX_WIDENING, Math.max(1, trunk.deep / trunk.across)) - 1) * share;
       const widenZ = 1 + (Math.min(MAX_WIDENING, Math.max(1, trunk.across / trunk.deep)) - 1) * share;
       if (widenX === 1 && widenZ === 1) continue;
-      if (!(position.array instanceof Float32Array) || position.isInterleavedBufferAttribute) {
-        // a packed (quantised) model: unpacked into plain numbers before its shape is changed
-        const unpacked = new Float32Array(position.count * 3);
-        for (let j = 0; j < position.count; j++) {
-          unpacked[j * 3] = position.getX(j); unpacked[j * 3 + 1] = position.getY(j); unpacked[j * 3 + 2] = position.getZ(j);
-        }
-        position = new T.BufferAttribute(unpacked, 3);
-        geometry.setAttribute('position', position);
-      }
+      position = editablePositions(geometry);
       point.set(trunk.x + fromX * widenX, point.y, trunk.z + fromZ * widenZ).applyMatrix4(toMesh);
       position.setXYZ(i, point.x, point.y, point.z);
       if (normals) { // the surface turned to match its new shape
