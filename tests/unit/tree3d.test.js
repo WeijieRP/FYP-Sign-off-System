@@ -142,6 +142,15 @@ test('the trunk glow: on by default at 100%, can be turned off, strength 50 to 2
     assert.throws(() => normalizeTree3dParameters({ trunkGlow: 'bright' }), { statusCode: 400, message: /Trunk glow/ });
 });
 
+test('the trunk thickness: 100% (the trunk as modelled) by default, 50 to 200', () => {
+    assert.equal(DEFAULT_TREE3D_PARAMETERS.trunkThickness, 100);
+    assert.deepEqual(normalizeTree3dParameters({ trunkThickness: 137.4 }), { trunkThickness: 137 });
+    assert.equal(normalizeTree3dParameters({ trunkThickness: 10 }).trunkThickness, 50);
+    assert.equal(normalizeTree3dParameters({ trunkThickness: 999 }).trunkThickness, 200);
+    assert.equal(mergeTree3dParameters(DEFAULT_TREE3D_PARAMETERS, { trunkThickness: 160 }).trunkThickness, 160);
+    assert.throws(() => normalizeTree3dParameters({ trunkThickness: 'thick' }), { statusCode: 400, message: /Trunk thickness/ });
+});
+
 test('3D VIP leaf turning: on by default, and the admin can turn it off', () => {
     assert.equal(DEFAULT_TREE3D_PARAMETERS.vipTurn, true);
     assert.deepEqual(normalizeTree3dParameters({ vipTurn: false }), { vipTurn: false });

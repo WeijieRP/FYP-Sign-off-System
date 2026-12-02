@@ -265,6 +265,68 @@ export function stretchRoots(tree) {
   return tree;
 }
 
+// The admin's Trunk thickness (3D Tree Settings > Scene > Look: tree3dParameters.trunkThickness, 50 to 200 percent,
+// 100 = the trunk as modelled): the trunk made thinner or thicker round its middle, from the ground to where it
+// ends in the crown (fading out from TRUNK_FADE to TRUNK_TO of the tree's height). The wood and leaves near the
+// trunk move with it, fading out by THICKNESS_REACH trunk radii from its middle, so every branch and root stays
+// joined to it; at that reach a 200% trunk still never folds the wood over. The trunk's first shape (after
+// prepareStageTree) is kept, so the setting can change any number of times, live, without reloading the model.
+const THICKNESS_REACH = 5;
+export const TRUNK_THICKNESS_RANGE = [0.5, 2];
+export function setTrunkThickness(tree, factor) {
+  const wanted = Math.min(TRUNK_THICKNESS_RANGE[1], Math.max(TRUNK_THICKNESS_RANGE[0], Number(factor) || 1));
+  let shape = tree.userData.trunkShape;
+  if (!shape) {
+    const { toTree, meshes, points, top } = woodOf(tree);
+    const bands = points.length && top > 0 ? measureTrunk(points, top) : [];
+    const seen = new Set();
+    shape = { bands, top, factor: 1, parts: [] };
+    if (bands.length >= 3) {
+      for (const mesh of meshes) {
+        if (seen.has(mesh.geometry)) continue;
+        seen.add(mesh.geometry);
+        const position = editablePositions(mesh.geometry);
+        const toTreeFromMesh = new T.Matrix4().multiplyMatrices(toTree, mesh.matrixWorld);
+        shape.parts.push({ geometry: mesh.geometry, first: position.array.slice(), toTree: toTreeFromMesh, toMesh: toTreeFromMesh.clone().invert() });
+      }
+    }
+    tree.userData.trunkShape = shape;
+  }
+  if (!shape.parts.length || Math.abs(shape.factor - wanted) < 1e-4) return false;
+  shape.factor = wanted;
+  const { bands, top } = shape;
+  const point = new T.Vector3();
+  for (const part of shape.parts) {
+    const position = editablePositions(part.geometry);
+    const now = position.array, first = part.first;
+    let changed = false;
+    for (let i = 0; i < first.length; i += 3) {
+      point.set(first[i], first[i + 1], first[i + 2]).applyMatrix4(part.toTree);
+      const height = 1 - smoothStep(TRUNK_FADE * top, TRUNK_TO * top, point.y);
+      let scale = 1;
+      if (height > 0) {
+        const trunk = trunkAt(bands, point.y);
+        const radius = (trunk.across + trunk.deep) / 2;
+        const out = Math.hypot(point.x - trunk.x, point.z - trunk.z) / radius; // 1 at the trunk's surface
+        if (out < THICKNESS_REACH) {
+          scale = 1 + (wanted - 1) * height * (out <= 1 ? 1 : 1 - smoothStep(1, THICKNESS_REACH, out));
+          point.set(trunk.x + (point.x - trunk.x) * scale, point.y, trunk.z + (point.z - trunk.z) * scale).applyMatrix4(part.toMesh);
+        }
+      }
+      if (scale === 1) point.set(first[i], first[i + 1], first[i + 2]);
+      if (now[i] !== point.x || now[i + 1] !== point.y || now[i + 2] !== point.z) {
+        now[i] = point.x; now[i + 1] = point.y; now[i + 2] = point.z;
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    position.needsUpdate = true;
+    part.geometry.computeBoundingBox();
+    part.geometry.computeBoundingSphere();
+  }
+  return true;
+}
+
 export function roundTrunk(tree) {
   const { toTree, meshes, points, top } = woodOf(tree);
   const point = new T.Vector3();

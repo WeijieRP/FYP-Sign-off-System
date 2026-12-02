@@ -8,6 +8,7 @@ const TREE3D_DEFAULTS = {
     glowLook: true,
     trunkGlow: true,          // the light streams on the trunk, branches and roots (glowing look)
     trunkGlowStrength: 100,   // how thick and bright, 50 to 200 percent
+    trunkThickness: 100,      // how thick the trunk is, 50 to 200 percent of the trunk as modelled
     weatherSource: 'live',
     manualSky: 'day',
     manualRain: false,
@@ -177,6 +178,16 @@ function updateTree3dTrunkGlowFields() {
     const on = tree3dField('trunkGlow')?.checked !== false;
     strength.disabled = !on;
     tree3dField('trunkGlowStrengthRow').style.opacity = on ? '1' : '0.45';
+}
+
+// Look > Trunk thickness: 50 to 200 percent of the trunk as modelled (100 by default).
+const tree3dTrunkThickness = (value) => {
+    const percent = Number(value);
+    return Number.isFinite(percent) ? Math.round(Math.min(200, Math.max(50, percent))) : TREE3D_DEFAULTS.trunkThickness;
+};
+function updateTree3dTrunkThicknessLabel() {
+    const field = tree3dField('trunkThickness');
+    if (field) tree3dField('trunkThicknessValue').textContent = `${field.value}%`;
 }
 
 function tree3dField(id) {
@@ -776,6 +787,10 @@ function fillTree3dForm(settings) {
         tree3dField('trunkGlowStrength').value = Number.isFinite(strength) ? Math.min(200, Math.max(50, strength)) : TREE3D_DEFAULTS.trunkGlowStrength;
         updateTree3dTrunkGlowFields();
     }
+    if (tree3dField('trunkThickness')) {
+        tree3dField('trunkThickness').value = tree3dTrunkThickness(s.trunkThickness ?? TREE3D_DEFAULTS.trunkThickness);
+        updateTree3dTrunkThicknessLabel();
+    }
     if (typeof setScreenSizeFields === 'function') setScreenSizeFields('tree3d', s.screenSize); // js/tree.js
     tree3dField('weatherSource').value = s.weatherSource;
     tree3dField('manualSky').value = s.manualSky;
@@ -901,6 +916,7 @@ function collectTree3dSettings() {
             trunkGlow: tree3dField('trunkGlow').checked,
             trunkGlowStrength: Math.round(Math.min(200, Math.max(50, Number(tree3dField('trunkGlowStrength').value) || 100)))
         } : {}),
+        ...(tree3dField('trunkThickness') ? { trunkThickness: tree3dTrunkThickness(tree3dField('trunkThickness').value) } : {}),
         ...(typeof readScreenSizeFields === 'function' && readScreenSizeFields('tree3d') ? { screenSize: readScreenSizeFields('tree3d') } : {}),
         weatherSource: tree3dField('weatherSource').value,
         manualSky: tree3dField('manualSky').value,

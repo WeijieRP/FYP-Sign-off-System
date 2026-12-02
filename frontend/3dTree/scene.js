@@ -15,7 +15,7 @@ import { refineSceneMaterials, drawingRatio, createFrameBudget } from './render-
 import { createTreeView, TURN_SECONDS, TURN_SECONDS_MIN } from './tree-view.js';
 import { installViewSettings } from './view-settings.js';
 import { addFeedbackLeaves } from './feedback-leaves.js';
-import { startingStage, stageModelUrl, prepareStageTree, perchSeats, canopyDriftRoutes, normaliseStage, loadStageTree, removeTree } from './tree-stage.js';
+import { startingStage, stageModelUrl, prepareStageTree, perchSeats, canopyDriftRoutes, normaliseStage, loadStageTree, removeTree, setTrunkThickness } from './tree-stage.js';
 import { growTree, matchingScale, previewGrowth } from './tree-growth.js';
 import { onTree3dSettings } from './tree3d-settings.js';
 import { addGlowLook, startingLook } from './glow-look.js';
@@ -197,6 +197,12 @@ async function start() {
   onTree3dSettings(next=>applyScreenShape(next?.screenSize));
   // The admin's Trunk glow: the light streams on the wood on or off, and how thick and bright (glow-look.js).
   onTree3dSettings(next=>glowLook?.setTrunkGlow({on:next?.trunkGlow!==false,strength:Number(next?.trunkGlowStrength??100)/100}));
+  // The admin's Trunk thickness (tree-stage.js setTrunkThickness): the trunk reshaped live, its shadow drawn again.
+  let trunkThickness=1;
+  onTree3dSettings(next=>{
+    trunkThickness=Number(next?.trunkThickness??100)/100;
+    if (setTrunkThickness(tree,trunkThickness)) renderer.shadowMap.needsUpdate=true;
+  });
 
   // The tree growing into another stage in place, without reloading the page (tree-stage.js, tree-growth.js).
   // The new stage's model loads in the background while the tree stays on show. Then it takes the tree's
@@ -218,6 +224,7 @@ async function start() {
         await nextFrame(); // the work is spread over frames, so the scene keeps moving
         const grown=addMatteTree(scene,await prepareStageTree(loaded,target,nextFrame),clock,target);
         grown.visible=false; // not shown until it is ready to take the tree's place
+        setTrunkThickness(grown,trunkThickness);
         refineSceneMaterials(grown,renderer);
         await nextFrame();
         const nextGrowth=growTree(grown,target,latestGrowth,{justReached:target>shownStage,startScale:matchingScale(tree,grown)});
