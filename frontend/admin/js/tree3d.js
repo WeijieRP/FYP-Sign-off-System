@@ -926,7 +926,7 @@ function collectTree3dSettings() {
         leafNewColor: tree3dField('leafNewColor').value,
         leafOldColor: tree3dField('leafOldColor').value,
         leafSide: tree3dField('leafSide').value,
-        leafNewHours: (Number(tree3dField('leafNewHours').value) || 0) / (tree3dField('leafNewUnit')?.value === 'minutes' ? 60 : 1),
+        leafNewHours: tree3dLeafNewHours(),
         leafScale: Number(tree3dField('leafScale').value) || TREE3D_LEAF_DEFAULTS.leafScale,
         ...(tree3dField('leafNameFont') ? {
             leafNameFont: tree3dField('leafNameFont').value,
@@ -960,6 +960,15 @@ function collectTree3dSettings() {
             paddingY: whole('titlePaddingY', TREE3D_TITLE_DEFAULTS.paddingY)
         }
     };
+}
+
+// "A leaf stays light for", in hours, as the server keeps it (backend/features/parameters/tree3d.js: 0 to 168,
+// rounded to 3 decimals). Rounded the same way here, so a time in minutes (2 minutes = 0.0333... hours) matches
+// what is saved, and the Save bar does not show it as not saved after every save.
+function tree3dLeafNewHours() {
+    const amount = Math.max(0, Number(tree3dField('leafNewHours').value) || 0);
+    const hours = Math.min(168, tree3dField('leafNewUnit')?.value === 'minutes' ? amount / 60 : amount);
+    return Math.round(hours * 1000) / 1000;
 }
 
 async function putTree3dSettings(changes) {
