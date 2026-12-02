@@ -1,7 +1,8 @@
 // The glowing look of the 3D ESG Tree, as in the ESG Centre's glowing-tree concept: the river valley at
 // night, with the tree lit from within.
-//   - the scene is held at night (after the weather's own update every frame, so live weather, rain and the
-//     admin's sky settings never brighten it), in a cool moonlight;
+//   - the sky follows the weather (sunrise, day, sunset, night, rain and thunder, live or the admin's manual
+//     choice), and the light moves towards a cool moonlight as night falls (update, after the weather's own
+//     update every frame);
 //   - everything glows in the three ESG colours, green (Environmental), blue (Social) and orange
 //     (Governance):
 //   - streams of green, blue and orange light run along all the wood, up the trunk, out along every branch
@@ -33,6 +34,15 @@ const OUTER_LINES = 0.7;
 const OUTER_HALOS = 0.3;
 const LEAF_LEVEL = 0.7;          // the tree's own glowing leaves, as a share of their first brightness
 const TRUNK_GLOW_FADE = 0.8;     // seconds the streams take to fade in or out when turned on or off
+// The glow's cool moonlight, which the weather's light moves towards as night falls (update), and how much of
+// it stays in full daylight, so the tree's glow still shows against a bright sky.
+const MOONLIGHT = {
+  sun: { intensity: 0.28, color: new T.Color(0x8fb2ff) },
+  hemi: { intensity: 0.5, color: new T.Color(0x2c4378), ground: new T.Color(0x0a1020) },
+  fill: { intensity: 0.2, color: new T.Color(0x6fa6ff) },
+  rim: { intensity: 0.35, color: new T.Color(0xffc27a) },
+};
+const GLOW_DAY_SHADE = 0.35;
 
 // Whether to show the glowing look: from the page address if it names one (fixed), otherwise the admin's
 // setting; the glowing look if the settings cannot be read.
@@ -319,7 +329,9 @@ export function addGlowLook({ scene, renderer, tree, clock, lights }) {
       trunkGlowWanted = on ? 1 : 0;
       uniforms.trunkGlowStrength.value = Math.max(0.5, Math.min(2, Number(strength) || 1));
     },
-    // After the weather's update: night, in cool moonlight, whatever the weather or the time of day.
+    // After the weather's update: the sky, the sun, the rain and the water follow the weather (sunrise, day,
+    // sunset, night, live or manual), and the light moves towards the glow's cool moonlight as the weather
+    // turns to night. In daylight the scene keeps some of it (GLOW_DAY_SHADE), so the glow still shows.
     update(shown = tree) {
       uniforms.glowUnscale.value = 1 / Math.max(0.05, shown.scale.x); // a tree growing into its next stage
       const time = performance.now(), step = Math.min(0.1, (time - lastUpdate) / 1000);
@@ -327,18 +339,13 @@ export function addGlowLook({ scene, renderer, tree, clock, lights }) {
       const on = uniforms.trunkGlowOn;
       on.value += Math.sign(trunkGlowWanted - on.value) * Math.min(Math.abs(trunkGlowWanted - on.value), step / TRUNK_GLOW_FADE);
       if (clock.treeShade) clock.treeShade.value = 0; // the tree lights itself (matte-tree.js timeOfDay)
-      clock.night.value = 1;
-      clock.dusk.value = 0;
-      lights.sun.intensity = 0.28;
-      lights.sun.color.set(0x8fb2ff);
-      lights.hemi.intensity = 0.5;
-      lights.hemi.color.set(0x2c4378);
-      lights.hemi.groundColor.set(0x0a1020);
-      lights.fill.intensity = 0.2;
-      lights.fill.color.set(0x6fa6ff);
-      lights.rim.intensity = 0.35;
-      lights.rim.color.set(0xffc27a);
-      renderer.toneMappingExposure = 1;
+      const moon = GLOW_DAY_SHADE + (1 - GLOW_DAY_SHADE) * clock.night.value;
+      for (const [name, light] of Object.entries(MOONLIGHT)) {
+        lights[name].intensity += (light.intensity - lights[name].intensity) * moon;
+        lights[name].color.lerp(light.color, moon);
+        if (light.ground) lights[name].groundColor.lerp(light.ground, moon);
+      }
+      renderer.toneMappingExposure += (1 - renderer.toneMappingExposure) * moon;
     },
   };
 }

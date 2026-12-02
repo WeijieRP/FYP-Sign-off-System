@@ -183,8 +183,8 @@ async function start() {
     weather.frameSky(camera);
   });
   resize.observe(view);
-  if (capture2d) { // a clear day (the glowing look holds its own night)
-    weather.setSky(0,camera,{seconds:.01});
+  if (capture2d) { // a clear day, or a clear night with the glowing look (glow-look.js)
+    weather.setSky(look.glow?2:0,camera,{seconds:.01});
     weather.setRain(0,.34,false);
   } else {
     finishSunset=installSkyControls(weather,camera);
