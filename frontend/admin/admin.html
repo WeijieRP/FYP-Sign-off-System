@@ -1434,6 +1434,12 @@
                                         </div>
                                         <p style="font-size:12px; color:#666; margin-top:6px;">In the glowing look: green, blue and orange streams of light running up the trunk and out along every branch and root, each in a soft halo. Strength makes them thinner and dimmer (50%) or thicker and brighter (up to 200%). Off: the bark shows plainly in the moonlight; the leaves and rings still glow. The screen changes within about 5 seconds, without reloading.</p>
                                         <div style="display:flex; align-items:center; gap:10px; margin-top:14px;">
+                                            <label for="tree3d-glowBrightness" style="color:#334155; font-weight:600;">Glow brightness</label>
+                                            <input type="range" id="tree3d-glowBrightness" min="0" max="200" step="5" value="100" oninput="updateTree3dGlowBrightnessLabel()">
+                                            <span id="tree3d-glowBrightnessValue">100%</span>
+                                        </div>
+                                        <p style="font-size:12px; color:#666; margin-top:6px;">In the glowing look: how brightly the tree glows, its leaves, the light streams, the rings on the ground and the soft glow round them. 0% is no glow (the plain tree in the dark), 100% the glow as designed, up to 200% twice as bright. The screen changes within about 5 seconds, without reloading.</p>
+                                        <div style="display:flex; align-items:center; gap:10px; margin-top:14px;">
                                             <label for="tree3d-trunkThickness" style="color:#334155; font-weight:600;">Trunk thickness</label>
                                             <input type="range" id="tree3d-trunkThickness" min="50" max="200" step="5" value="100" oninput="updateTree3dTrunkThicknessLabel()">
                                             <span id="tree3d-trunkThicknessValue">100%</span>

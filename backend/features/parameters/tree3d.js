@@ -10,6 +10,9 @@
 //   trunkGlow          in the glowing look, the green, blue and orange light streams on the trunk, branches and
 //                      roots (on by default)
 //   trunkGlowStrength  how thick and bright they are, 50 to 200 (percent; 100 by default)
+//   glowBrightness     in the glowing look, how bright everything that glows is (the leaves, the light streams,
+//                      the rings and the glow round them), 0 (no glow) to 200 (percent; 100 by default, the glow
+//                      as designed) (frontend/3dTree/glow-look.js setGlowBrightness)
 //   trunkThickness     how thick the tree's trunk is, 50 to 200 (percent of the trunk as modelled; 100 by default),
 //                      in both looks (frontend/3dTree/tree-stage.js setTrunkThickness)
 //   weatherSource      'live' (Singapore weather feeds) or 'manual'
@@ -170,6 +173,7 @@ const DEFAULT_TREE3D_PARAMETERS = Object.freeze({
   trunkGlow: true,
   trunkGlowStrength: 100,
   trunkThickness: 100,
+  glowBrightness: 100,
   weatherSource: 'live',
   manualSky: 'day',
   manualRain: false,
@@ -297,6 +301,7 @@ function normalizeTree3dParameters(updates) {
   if (has('glowLook')) out.glowLook = bool(updates.glowLook, 'Glowing look');
   if (has('trunkGlow')) out.trunkGlow = bool(updates.trunkGlow, 'Trunk glow');
   if (has('trunkGlowStrength')) out.trunkGlowStrength = Math.round(number(updates.trunkGlowStrength, 50, 200, 'Trunk glow strength'));
+  if (has('glowBrightness')) out.glowBrightness = Math.round(number(updates.glowBrightness, 0, 200, 'Glow brightness'));
   if (has('trunkThickness')) out.trunkThickness = Math.round(number(updates.trunkThickness, 50, 200, 'Trunk thickness'));
   if (has('weatherSource')) out.weatherSource = oneOf(updates.weatherSource, ['live', 'manual'], 'Weather source');
   if (has('manualSky')) out.manualSky = oneOf(updates.manualSky, SKIES, 'Time of day');

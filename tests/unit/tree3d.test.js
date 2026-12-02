@@ -142,6 +142,15 @@ test('the trunk glow: on by default at 100%, can be turned off, strength 50 to 2
     assert.throws(() => normalizeTree3dParameters({ trunkGlow: 'bright' }), { statusCode: 400, message: /Trunk glow/ });
 });
 
+test('the glow brightness: 100% (the glow as designed) by default, 0 (no glow) to 200', () => {
+    assert.equal(DEFAULT_TREE3D_PARAMETERS.glowBrightness, 100);
+    assert.deepEqual(normalizeTree3dParameters({ glowBrightness: 0 }), { glowBrightness: 0 });
+    assert.equal(normalizeTree3dParameters({ glowBrightness: 152.6 }).glowBrightness, 153);
+    assert.equal(normalizeTree3dParameters({ glowBrightness: -20 }).glowBrightness, 0);
+    assert.equal(normalizeTree3dParameters({ glowBrightness: 900 }).glowBrightness, 200);
+    assert.throws(() => normalizeTree3dParameters({ glowBrightness: 'bright' }), { statusCode: 400, message: /Glow brightness/ });
+});
+
 test('the trunk thickness: 100% (the trunk as modelled) by default, 50 to 200', () => {
     assert.equal(DEFAULT_TREE3D_PARAMETERS.trunkThickness, 100);
     assert.deepEqual(normalizeTree3dParameters({ trunkThickness: 137.4 }), { trunkThickness: 137 });

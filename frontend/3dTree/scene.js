@@ -197,6 +197,8 @@ async function start() {
   onTree3dSettings(next=>applyScreenShape(next?.screenSize));
   // The admin's Trunk glow: the light streams on the wood on or off, and how thick and bright (glow-look.js).
   onTree3dSettings(next=>glowLook?.setTrunkGlow({on:next?.trunkGlow!==false,strength:Number(next?.trunkGlowStrength??100)/100}));
+  // The admin's Glow brightness: everything that glows, from none (0%) to twice as bright (200%) (glow-look.js).
+  onTree3dSettings(next=>glowLook?.setGlowBrightness(Number(next?.glowBrightness??100)/100));
   // The admin's Trunk thickness (tree-stage.js setTrunkThickness): the trunk reshaped live, its shadow drawn again.
   let trunkThickness=1;
   onTree3dSettings(next=>{

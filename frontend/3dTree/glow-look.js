@@ -34,6 +34,12 @@ const OUTER_LINES = 0.7;
 const OUTER_HALOS = 0.3;
 const LEAF_LEVEL = 0.7;          // the tree's own glowing leaves, as a share of their first brightness
 const TRUNK_GLOW_FADE = 0.8;     // seconds the streams take to fade in or out when turned on or off
+// The admin's Glow brightness (3D Tree Settings > Scene > Look: tree3dParameters.glowBrightness, 0 to 200 percent,
+// 100 = the glow as designed): everything that glows, the tree's leaves, the light streams, the rings and the
+// bloom round them, from no glow at all (0: the plain tree in the dark, its leaves at UNLIT_LEAF of their colour)
+// to twice as bright (setGlowBrightness).
+const UNLIT_LEAF = 0.45;
+const GLOW_BRIGHTNESS_MAX = 2;
 // The glow's cool moonlight, which the weather's light moves towards as night falls (update), and how much of
 // it stays in full daylight, so the tree's glow still shows against a bright sky.
 const MOONLIGHT = {
@@ -63,6 +69,7 @@ const GLOW_COMMON = /* glsl */`
 uniform float glowTime;
 uniform float trunkGlowOn;
 uniform float trunkGlowStrength;
+uniform float glowBrightness;
 uniform vec3 glowCentre;
 varying vec3 vGlowPos;
 float glowHash( vec3 p ) { return fract( sin( dot( p, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 ); }
@@ -110,7 +117,7 @@ const BARK_GLOW = /* glsl */`
     + vec3( .2, .6, 1. ) * ( blueLine * ( .45 + 2.2 * bluePulse ) * lineLevel + blueHalo * ( .26 + .65 * bluePulse ) * haloLevel )
     + vec3( .25, 1., .35 ) * ( greenLine * ( .45 + 2.2 * greenPulse ) * lineLevel + greenHalo * ( .26 + .65 * greenPulse ) * haloLevel );
   // Off (the admin's Trunk glow), the bark shows as it is, in the moonlight.
-  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * ${BARK_DIM.toFixed(2)} + streams * 1.5 * bright, trunkGlowOn );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * ${BARK_DIM.toFixed(2)} + streams * 1.5 * bright * glowBrightness, trunkGlowOn );
 `;
 
 // The tree's own leaves, glowing: each leaf in its own vivid colour, green, blue or orange (LEAF_SHARES of
@@ -129,8 +136,10 @@ const LEAF_GLOW = /* glsl */`
   float veinAround = dot( texture2D( map, vMapUv, 2.5 ).rgb, leafLuma );
   float vein = smoothstep( .03, .14, ( veinPoint - veinAround ) / max( veinAround, .05 ) );
   float twinkle = step( .965, fract( vLeafPick * 173.1 ) ) * pow( max( 0., sin( glowTime * 1.7 + vLeafPick * 60. ) ), 24. );
-  diffuseColor.rgb = ( hue * ( .18 + .75 * shade + .9 * edge ) + mix( hue, vec3( 1. ), .4 ) * ( .45 * vein + 1.5 * twinkle ) )
+  vec3 leafLit = ( hue * ( .18 + .75 * shade + .9 * edge ) + mix( hue, vec3( 1. ), .4 ) * ( .45 * vein + 1.5 * twinkle ) )
     * ${LEAF_LEVEL.toFixed(2)}; // softer than at first (LEAF_LEVEL)
+  // The admin's Glow brightness: from the plain leaf in the dark (0) to its glow (1), then brighter (up to 2).
+  diffuseColor.rgb = mix( diffuseColor.rgb * ${UNLIT_LEAF.toFixed(2)}, leafLit, min( glowBrightness, 1. ) ) * max( glowBrightness, 1. );
 #endif
 `;
 
@@ -172,17 +181,18 @@ function glowMaterial(material, uniforms, done) {
 }
 
 // Rings of light on the ground round the tree, with a pulse spreading out across them.
-function platform(clock, centre, radius) {
+function platform(clock, centre, radius, brightness) {
   const material = new T.ShaderMaterial({
     name: 'Glowing rings round the tree',
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    uniforms: { glowTime: clock.time },
+    uniforms: { glowTime: clock.time, glowBrightness: brightness },
     vertexShader: /* glsl */`
       varying vec2 ringUv;
       void main() { ringUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }`,
     fragmentShader: /* glsl */`
       uniform float glowTime;
+      uniform float glowBrightness;
       varying vec2 ringUv;
       float ring( float r, float at, float width ) { return exp( -pow( ( r - at ) / width, 2. ) ); }
       void main() {
@@ -197,7 +207,7 @@ function platform(clock, centre, radius) {
           + orange * ( 1.2 * ring( r, .78, .008 ) + .35 * ring( r, .5, .006 ) )
           + green * ( .95 * ring( r, .97, .009 ) + .8 * dashes )
           + vec3( .18, .42, .85 ) * .16 * smoothstep( 1., .25, r );
-        gl_FragColor = vec4( light * smoothstep( 1., .985, r ), 1. );
+        gl_FragColor = vec4( light * glowBrightness * smoothstep( 1., .985, r ), 1. );
       }`,
   });
   const mesh = new T.Mesh(new T.CircleGeometry(radius, 160), material);
@@ -216,7 +226,7 @@ export const GLOW_LAYER = 4;
 const BLOOM_SCALE = 1 / 3;
 const BLOOM_THRESHOLD = 0.24;
 const BLOOM_STRENGTH = 0.55;     // (0.7 at first: the glow round the lit things a little softer)
-function createBloom(renderer) {
+function createBloom(renderer, brightness) {
   const target = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
   const glowing = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
   const blurA = target(), blurB = target();
@@ -284,8 +294,9 @@ function createBloom(renderer) {
     pass(blur, blurA, blurB, 0, 1);
     pass(blur, blurB, blurA, 2.2, 0);
     pass(blur, blurA, blurB, 0, 2.2);
-    // Added onto the frame on screen.
+    // Added onto the frame on screen, as bright as the admin's Glow brightness.
     add.uniforms.glow.value = blurB.texture;
+    add.uniforms.strength.value = BLOOM_STRENGTH * brightness.value;
     quad.material = add;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
@@ -300,7 +311,7 @@ export function addGlowLook({ scene, renderer, tree, clock, lights }) {
   tree.updateMatrixWorld(true);
   const base = new T.Vector3().setFromMatrixPosition(tree.matrixWorld);
   const uniforms = { glowTime: clock.time, glowCentre: { value: base }, glowUnscale: { value: 1 },
-    trunkGlowOn: { value: 1 }, trunkGlowStrength: { value: 1 } };
+    trunkGlowOn: { value: 1 }, trunkGlowStrength: { value: 1 }, glowBrightness: { value: 1 } };
   let trunkGlowWanted = 1, lastUpdate = performance.now();
   const done = new Set();
   const addTree = next => next.traverse(object => {
@@ -315,10 +326,10 @@ export function addGlowLook({ scene, renderer, tree, clock, lights }) {
 
   const wood = new T.Box3().setFromObject(tree);
   const reach = Math.max(4.5, Math.min(9, Math.max(wood.max.x - wood.min.x, wood.max.z - wood.min.z) * 0.32));
-  const rings = platform(clock, base, reach);
+  const rings = platform(clock, base, reach, uniforms.glowBrightness);
   rings.layers.enable(GLOW_LAYER);
   scene.add(rings);
-  const bloom = createBloom(renderer);
+  const bloom = createBloom(renderer, uniforms.glowBrightness);
 
   return {
     addTree,
@@ -328,6 +339,11 @@ export function addGlowLook({ scene, renderer, tree, clock, lights }) {
     setTrunkGlow({ on = true, strength = 1 } = {}) {
       trunkGlowWanted = on ? 1 : 0;
       uniforms.trunkGlowStrength.value = Math.max(0.5, Math.min(2, Number(strength) || 1));
+    },
+    // The admin's Glow brightness: 0 (no glow) to GLOW_BRIGHTNESS_MAX (twice as bright); 1 is the glow as designed.
+    setGlowBrightness(brightness = 1) {
+      const value = Number(brightness);
+      uniforms.glowBrightness.value = Number.isFinite(value) ? Math.max(0, Math.min(GLOW_BRIGHTNESS_MAX, value)) : 1;
     },
     // After the weather's update: the sky, the sun, the rain and the water follow the weather (sunrise, day,
     // sunset, night, live or manual), and the light moves towards the glow's cool moonlight as the weather
