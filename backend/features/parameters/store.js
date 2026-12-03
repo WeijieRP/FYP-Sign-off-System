@@ -304,14 +304,26 @@ function readParametersConfig() {
  * @param {Object} config - Parameters configuration object
  * @returns {boolean} Success status
  */
+// Called with the saved settings after every save (onParametersWritten), e.g. to print the chosen tree's address
+// when it changes (features/parameters/treeDisplay.js). A listener's error never fails the save.
+const writeListeners = new Set();
+function onParametersWritten(listener) {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+}
+
 function writeParametersConfig(config) {
   try {
     const configDir = path.dirname(CONFIG_FILE);
     if (!fs.existsSync(configDir)) {
       fs.mkdirSync(configDir, { recursive: true });
     }
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(mergeWithDefaults(config), null, 2), 'utf8');
+    const saved = mergeWithDefaults(config);
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(saved, null, 2), 'utf8');
     console.log('✅ Parameters config saved successfully');
+    for (const listener of writeListeners) {
+      try { listener(saved); } catch (error) { console.warn('A settings listener failed:', error.message); }
+    }
     return true;
   } catch (error) {
     console.error('❌ Error writing parameters config:', error.message);
@@ -407,6 +419,7 @@ function resetToDefaults() {
 module.exports = {
   readParametersConfig,
   writeParametersConfig,
+  onParametersWritten,
   updateParameter,
   getParameter,
   getCategory,

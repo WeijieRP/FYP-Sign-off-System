@@ -152,7 +152,7 @@ function requireMobileTokenForPledgeboard(req, res, next) {
 // Import tree routes and wire them to the shared DB
 const { router: treeRoutes, setDatabase: setTreeDatabase, countLiveTreeLeaves } = require('./features/tree/routes');
 const { withAutoTreeStage } = require('./features/parameters/treeStage');
-const { serveChosenTree } = require('./features/parameters/treeDisplay');
+const { serveChosenTree, announceTreeAddress } = require('./features/parameters/treeDisplay');
 
 // Import cleanup module
 const dataRetentionCleanup = require('./features/archive/retention');
@@ -664,8 +664,8 @@ function printServerInfo(isHttps) {
     console.log(`🚀 ${protocol}: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}`);
     console.log(`📊 Feedback: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/feedback`);
     console.log(`🏆 Pledgeboard: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/pledgeboard`);
-    console.log(`🌳 Tree: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/tree`);
-    console.log(`🌳 3D Tree: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/3dTree`);
+    // Only the tree the wall shows (the admin's Display 2D/3D Tree), and again when that choice changes.
+    announceTreeAddress(`${isHttps ? 'https' : 'http'}://${localIP}:${PORT}`);
     console.log(`⚙️  Admin: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/admin`);
     console.log(`📦 Data Export: ${isHttps ? 'https' : 'http'}://${localIP}:${PORT}/api/admin/data-export`); 
     console.log(`📅 Started: ${new Date().toLocaleString('en-SG', { timeZone: 'Asia/Singapore' })}`);

@@ -25,4 +25,23 @@ function serveChosenTree(mode, sendPage, chosenMode = activeTreeDisplayMode) {
     };
 }
 
-module.exports = { TREE_ROUTES, activeTreeDisplayMode, serveChosenTree };
+// The chosen tree's address in the server's start-up lines: "Tree (2D): .../tree" or "Tree (3D): .../3dTree",
+// only the one the wall shows. When the admin chooses the other tree while the server runs, its address is
+// printed then (the settings save tells it: store.js onParametersWritten). base: "https://<address>:<port>".
+const modeOf = config => (String(config?.treeParameters?.treeDisplayMode || '2d').trim().toLowerCase() === '3d' ? '3d' : '2d');
+const treeAddressLine = (mode, base) => `🌳 Tree (${mode.toUpperCase()}): ${base}${TREE_ROUTES[mode]}`;
+let announcedMode = null;
+let stopWatching = null;
+function announceTreeAddress(base, log = console.log) {
+    announcedMode = activeTreeDisplayMode();
+    log(treeAddressLine(announcedMode, base));
+    if (stopWatching) stopWatching();
+    stopWatching = parametersConfigStore.onParametersWritten((saved) => {
+        const mode = modeOf(saved);
+        if (mode === announcedMode) return;
+        announcedMode = mode;
+        log(`🌳 The wall now shows the ${mode.toUpperCase()} tree: ${base}${TREE_ROUTES[mode]}`);
+    });
+}
+
+module.exports = { TREE_ROUTES, activeTreeDisplayMode, serveChosenTree, treeAddressLine, announceTreeAddress };
