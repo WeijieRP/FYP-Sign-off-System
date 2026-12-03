@@ -1138,11 +1138,12 @@ async function saveTree3dVisualization() {
         if (saved) fillTree3dForm(saved);
         const leafFallThreshold = showTree3dMaxLeaves(tree3dField('maxVisibleLeaves')?.value);
         const leafShowcaseSeconds = showTree3dShowcase(showcase);
+        const allowSameNameLeaves = tree3dField('allowSameNameLeaves')?.checked === true; // shared with the 2D tree
         const response = await fetch('/api/admin/parameters/treeParameters', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ leafFallThreshold, leafShowcaseSeconds })
+            body: JSON.stringify({ leafFallThreshold, leafShowcaseSeconds, allowSameNameLeaves })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.success) throw new Error(data.error || 'Failed to save Maximum Visible Leaves');
@@ -1483,6 +1484,7 @@ async function loadTree3dSettings() {
         // The 3D tree shows as many leaves as the 2D tree's Maximum Visible Leaves.
         showTree3dMaxLeaves(data.parameters?.treeParameters?.leafFallThreshold);
         showTree3dShowcase(data.parameters?.treeParameters?.leafShowcaseSeconds);
+        if (typeof showAllowSameNameLeaves === 'function') showAllowSameNameLeaves(data.parameters?.treeParameters?.allowSameNameLeaves);
     } catch (error) {
         console.error('Error loading 3D tree settings:', error);
         fillTree3dForm(null);

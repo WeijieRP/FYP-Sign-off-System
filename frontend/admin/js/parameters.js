@@ -618,6 +618,7 @@ function populateParameterForm(config) {
     setInputValue('param-leafAnimationDuration', tree.leafAnimationDuration);
     setInputValue('param-leafShowcaseSeconds', tree.leafShowcaseSeconds ?? 12);
     setInputValue('tree3d-leafShowcaseSeconds', tree.leafShowcaseSeconds ?? 12); // the same setting in the 3D panel
+    showAllowSameNameLeaves(tree.allowSameNameLeaves);
     setInputValue('param-leafFallThreshold', tree.leafFallThreshold);
     setInputValue('param-leafFallDuration', tree.leafFallDuration);
     const normalizedTreeStage = Number.isInteger(Number(tree.treeStage))
@@ -848,6 +849,8 @@ function collectParameterForm() {
             leafAnimationDuration: getNumberValue('param-leafAnimationDuration', 500),
             // A new leaf's time at the bottom middle before it flies to the 2D tree (frontend/tree/tree.js).
             leafShowcaseSeconds: Math.min(30, Math.max(0, getNumberValue('param-leafShowcaseSeconds', 12))),
+            // The same name on more than one leaf (backend/features/tree/routes.js onePerVisitor), shared by both trees.
+            allowSameNameLeaves: getCheckedValue('param-allowSameNameLeaves'),
             leafFallThreshold: getNumberValue('param-leafFallThreshold', 15),
             leafFallDuration: getNumberValue('param-leafFallDuration', 4200),
             treeStage: Math.max(0, Math.min(4, Number(getInputValue('param-treeStage')) || 0)),
@@ -1053,3 +1056,14 @@ async function runConfiguredArchiveNow() {
 function updateBeautyFilterOption() {}
 function updateOverlayUploadOption() {}
 
+// "Allow the same name on more than one leaf" (treeParameters.allowSameNameLeaves, off by default): one setting for
+// both trees, shown in the 2D and the 3D leaf settings; ticking one ticks the other, so either save sends the same.
+function showAllowSameNameLeaves(allowed) {
+    ['param-allowSameNameLeaves', 'tree3d-allowSameNameLeaves'].forEach((id) => {
+        const box = document.getElementById(id);
+        if (box) box.checked = allowed === true;
+    });
+}
+function syncAllowSameNameLeaves(source) {
+    showAllowSameNameLeaves(Boolean(source?.checked));
+}

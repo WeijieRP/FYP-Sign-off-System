@@ -7193,7 +7193,7 @@ function isWallDisplayPosition(position) {
 router.put('/parameters/treeParameters', auth.requireAdmin, (req, res) => {
     try {
         console.debug('🌳 Saving tree parameters');
-        const { treeStage, treeStageMode, showTitleBox, leafDisplayScale, vipLeafDisplayScale, leafThresholds, treeTitleBox, treeDisplayMode, leafFallThreshold, leafShowcaseSeconds, treeStyle, screenSize } = req.body;
+        const { treeStage, treeStageMode, showTitleBox, leafDisplayScale, vipLeafDisplayScale, leafThresholds, treeTitleBox, treeDisplayMode, leafFallThreshold, leafShowcaseSeconds, treeStyle, screenSize, allowSameNameLeaves } = req.body;
         if (treeTitleBox?.customPosition !== undefined && !isWallDisplayPosition(treeTitleBox.customPosition)) {
             return res.status(400).json({ success: false, error: 'Title coordinates must be percentages between 8 and 92.' });
         }
@@ -7241,6 +7241,12 @@ router.put('/parameters/treeParameters', auth.requireAdmin, (req, res) => {
             const seconds = Number(leafShowcaseSeconds);
             if (!Number.isFinite(seconds)) return res.status(400).json({ success: false, error: 'Time at the bottom middle must be a number' });
             config.treeParameters.leafShowcaseSeconds = Math.min(30, Math.max(0, Math.round(seconds)));
+        }
+        // Allow the same name on more than one leaf, shared by the 2D and 3D trees (features/tree/routes.js
+        // onePerVisitor): off, a name shows on one leaf only, with that name's latest feedback.
+        if (allowSameNameLeaves !== undefined) {
+            if (typeof allowSameNameLeaves !== 'boolean') return res.status(400).json({ success: false, error: 'Allow the same name on more than one leaf must be true or false' });
+            config.treeParameters.allowSameNameLeaves = allowSameNameLeaves;
         }
         if (normalizedDisplayMode !== undefined) config.treeParameters.treeDisplayMode = normalizedDisplayMode;
         // The 2D tree's pictures: painted, or captured from the 3D tree (Natural or Digital).

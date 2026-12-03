@@ -1369,6 +1369,12 @@
                                         <p style="font-size:12px; color:#666; margin-top:6px;">How long a new feedback's leaf stays at the bottom middle of the screen before floating up to the tree, for example 10 to 15 seconds (0 = floats up at once). Shared with the 2D tree: one setting for both trees.</p>
                                     </div>
                                     <div>
+                                        <label style="display:flex; align-items:center; gap:8px; font-weight:600; color:#334155;">
+                                            <input type="checkbox" id="tree3d-allowSameNameLeaves" onchange="syncAllowSameNameLeaves(this)"> Allow the same name on more than one leaf
+                                        </label>
+                                        <p style="font-size:12px; color:#666; margin-top:6px;">A visitor who sends the feedback form again keeps one leaf, with what they sent last. Off: a name shows on one leaf only (its latest feedback), even without an email. On: two visitors with the same name keep a leaf each; only the same visitor (the same email and name) is joined. Every feedback stays in the admin lists either way. Shared with the 2D tree: one setting for both trees.</p>
+                                    </div>
+                                    <div>
                                         <label for="tree3d-leafBatchMode" style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Split new leaves arriving together</label>
                                         <select id="tree3d-leafBatchMode" onchange="updateTree3dBatchFields()" style="width:100%; max-width:260px; padding:6px 8px; border:1px solid #d1d5db; border-radius:6px;">
                                             <option value="groups">Into a number of groups</option>
@@ -2075,6 +2081,13 @@
                             <label for="param-leafShowcaseSeconds">Time at the Bottom Middle (seconds)</label>
                             <input type="number" id="param-leafShowcaseSeconds" min="0" max="30" step="1" placeholder="12">
                             <small class="text-muted">A new feedback's leaf shows at the bottom middle of the screen this long before flying to the tree, for example 10 to 15 seconds (0 = flies at once; empty = 12). Shared with the 3D tree: one setting for both trees.</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label style="display:flex; align-items:center; gap:8px;">
+                                <input type="checkbox" id="param-allowSameNameLeaves" onchange="syncAllowSameNameLeaves(this)"> Allow the same name on more than one leaf
+                            </label>
+                            <small class="text-muted">A visitor who sends the feedback form again keeps one leaf, with what they sent last. Off: a name shows on one leaf only (its latest feedback), even without an email. On: two visitors with the same name keep a leaf each; only the same visitor (the same email and name) is joined. Every feedback stays in the admin lists either way. Shared with the 3D tree: one setting for both trees.</small>
                         </div>
 
                         <div class="divider"></div>

@@ -139,7 +139,7 @@ function treeAdjCanopyValues() {
     const tree = form.treeParameters || {};
     const values = {};
     ['ovalWidth', 'ovalHeight', 'ovalTopOffset', 'leafRefreshInterval', 'leafOpacity', 'leafAnimationDuration', 'leafShowcaseSeconds',
-        'leafFallThreshold', 'leafFallDuration'].forEach((key) => { values[`treeParameters.${key}`] = tree[key]; });
+        'leafFallThreshold', 'leafFallDuration', 'allowSameNameLeaves'].forEach((key) => { values[`treeParameters.${key}`] = tree[key]; });
     const badges = form.badgeLeafStyles || {};
     values['badgeLeafStyles.leafScale'] = badges.leafScale;
     values['badgeLeafStyles.colors'] = badges.colors;
@@ -216,7 +216,8 @@ const TREEADJ_FOLDS = {
     visual3d: {
         kinds: ['3d'],
         values: () => ({ ...treeAdj3dValues('visual3d'), 'treeParameters.leafFallThreshold': treeAdjNumber('tree3d-maxVisibleLeaves'),
-            'treeParameters.leafShowcaseSeconds': treeAdjNumber('tree3d-leafShowcaseSeconds') }),
+            'treeParameters.leafShowcaseSeconds': treeAdjNumber('tree3d-leafShowcaseSeconds'),
+            'treeParameters.allowSameNameLeaves': treeAdjChecked('tree3d-allowSameNameLeaves') }),
         summary: () => `${treeAdjNumber('tree3d-maxVisibleLeaves') ?? 15} leaves at most, opacity ${treeAdjNumber('tree3d-leafOpacity') ?? 1}`
     },
     scene3d: {

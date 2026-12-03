@@ -31,6 +31,7 @@ const { getBadgeSummary, determineBadgeKeys, BADGE_CONFIGS } = require('../email
 const { MULTI_PLEDGE_KEY, MULTI_PLEDGE_COLOUR } = require('../parameters/tree3d');
 const { isFeedbackFlagged } = require('../analysis/flagged');
 const paths = require('../../core/paths');
+const parametersStore = require('../parameters/store');
 const { createTreeLiveEvents, FINGERPRINT_SQL } = require('./liveEvents');
 // <Jun Kai start>
 const deletedCounts = require('../archive/deletedCounts');
@@ -173,13 +174,22 @@ const LEAF_QUERY = `
 
 // One leaf per visitor: a visitor who sends the form again (to correct something filled in wrong or left out)
 // keeps one leaf on the tree, with what they sent last; the leaf of their earlier submission leaves the tree.
-// Every submission stays in the database and in the admin's lists. A visitor is one users row: the feedback
-// form gives a returning visitor (the same email and the same name) the same one (features/feedback/routes.js);
-// a visitor who gives no email cannot be recognised, so each of their submissions keeps its own leaf. The rows
-// come oldest first, so the last one of a visitor is their latest; the leaves stay in that order.
-function onePerVisitor(rows) {
+// Every submission stays in the database and in the admin's lists. The rows come oldest first, so the last one
+// of a visitor is their latest; the leaves stay in that order.
+// Who is the same visitor depends on the admin's "Allow the same name on more than one leaf"
+// (treeParameters.allowSameNameLeaves, Tree Settings, shared by the 2D and 3D trees):
+//   - off (the default): the same name is one visitor (its case and spaces aside), so a name shows on one leaf
+//     only, whether or not an email was given; a leaf without a name is never joined with another by its name;
+//   - on: two visitors with the same name keep a leaf each; only the same visitor (one users row: the feedback
+//     form gives a returning visitor, the same email and the same name, the same one, features/feedback/routes.js)
+//     keeps one leaf.
+const visitorName = name => String(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+function onePerVisitor(rows, { allowSameName = false } = {}) {
     const latest = new Map();
-    rows.forEach((row, index) => latest.set(row.user_id ?? `feedback-${row.feedback_id}`, index));
+    rows.forEach((row, index) => {
+        const name = allowSameName ? '' : visitorName(row.name);
+        latest.set(name ? `name:${name}` : (row.user_id ?? `feedback-${row.feedback_id}`), index);
+    });
     const keep = new Set(latest.values());
     return rows.filter((row, index) => keep.has(index));
 }
@@ -187,7 +197,8 @@ function onePerVisitor(rows) {
 function loadLeafRows(treeYear, callback) {
     db.all(LEAF_QUERY, [treeYear], (error, rows) => {
         if (error) return callback(error);
-        const visibleRows = onePerVisitor((rows || []).filter(row => !isFeedbackFlagged([row.comment, row.answer_values])));
+        const allowSameName = parametersStore.readParametersConfig()?.treeParameters?.allowSameNameLeaves === true;
+        const visibleRows = onePerVisitor((rows || []).filter(row => !isFeedbackFlagged([row.comment, row.answer_values])), { allowSameName });
         const flaggedCount = (rows || []).filter(row => isFeedbackFlagged([row.comment, row.answer_values])).length;
         return callback(null, visibleRows, flaggedCount);
     });
