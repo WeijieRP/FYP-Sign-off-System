@@ -63,28 +63,8 @@ body {
     background-size: cover;
 }
 
-/* Round a fixed screen shape: the tree's background fills the whole screen, the tree drawn in the shape over it,
-   so nothing is left black, whatever the screen's shape (the painted style's background picture; the natural
-   and digital styles' soft, blurred copy of the tree's picture). */
-body.tree-fixed-shape::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background: var(--tree-background, url('/assets/Tree/background/2dTreeBackground.jpeg')) center / cover no-repeat;
-}
-body.tree-fixed-shape #treeContainer {
-    background-image: none;
-}
-body.tree-fixed-shape.tree-from-3d::before {
-    inset: -60px;
-    background: var(--tree-backdrop) center / cover no-repeat;
-    filter: blur(28px) brightness(0.85);
-}
-body.tree-fixed-shape.tree-from-3d #treeContainer::before {
-    display: none;
-}
+/* A fixed screen shape (tree.js applyScreenShape) only fits the tree to the shape: the page, with its background,
+   still fills the whole screen, so nothing is left black. */
 
 /* =========================
    TREE CONTAINER

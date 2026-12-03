@@ -695,7 +695,8 @@ class TreeManager {
     // panorama whose middle 16:9 is the designed view, so a wide screen is filled with more of the valley; any
     // room it leaves (a screen wider than the panorama, or an upright one) shows a soft blurred copy of it.
     layoutTreePictures() {
-        const box = this.leavesContainer?.getBoundingClientRect();
+        // The tree is fitted to the admin's screen shape when there is one (applyScreenShape), otherwise to the screen.
+        const box = this.shapeFrame || this.leavesContainer?.getBoundingClientRect();
         const width = box?.width || window.innerWidth || DESIGN_SCREEN.width;
         const height = box?.height || window.innerHeight || DESIGN_SCREEN.height;
         const scale = Math.min(width / DESIGN_SCREEN.width, height / DESIGN_SCREEN.height);
@@ -715,21 +716,23 @@ class TreeManager {
     }
 
     // The admin's screen shape (2D Tree Display > Screen size, treeParameters.screenSize; the server checks it:
-    // backend/features/parameters/screenSize.js). Auto: the tree fills the window, as it always has. A preset or a
-    // custom width and height: the tree is drawn in that shape, as large as the window allows, centred, for a
-    // display fed a picture of another shape (as an LED wall's controller often is); the tree's background fills
-    // the rest of the screen round it, so nothing is left black (tree.css body.tree-fixed-shape). Everything
-    // in the tree (pictures, leaves, title box, Year Review, details card) is inside #treeContainer, so it all
-    // takes the shape, and layoutTreePictures fits the tree to it.
+    // backend/features/parameters/screenSize.js), as the 3D tree's (frontend/3dTree/screen-shape.js). Auto: the
+    // tree fits the window, as it always has. A preset or a custom width and height: the tree is fitted to that
+    // shape, as large as the window allows, centred (layoutTreePictures; the leaves follow the tree's picture),
+    // while the page round it (#treeContainer: the background, the title box, Year Review, the details card and
+    // the row of new leaves) still fills the whole screen and follows its edges, so nothing is left black and
+    // nothing floats inside the screen, whatever its size.
     applyScreenShape() {
         const stage = document.getElementById('treeContainer');
         if (!stage) return;
+        // (The page was once drawn in the shape itself: any size left from that is taken off.)
+        ['position', 'left', 'top', 'width', 'height'].forEach(property => stage.style.removeProperty(property));
         const shape = this.screenSize;
         const width = Number(shape?.width), height = Number(shape?.height);
         const fixed = Boolean(shape) && shape.preset !== 'auto' && width > 0 && height > 0;
         document.body.classList.toggle('tree-fixed-shape', fixed);
         if (!fixed) {
-            ['position', 'left', 'top', 'width', 'height'].forEach(property => stage.style.removeProperty(property));
+            this.shapeFrame = null;
             return;
         }
         const windowWidth = window.innerWidth || DESIGN_SCREEN.width;
@@ -740,13 +743,7 @@ class TreeManager {
             stageHeight = windowHeight;
             stageWidth = windowHeight * ratio;
         }
-        Object.assign(stage.style, {
-            position: 'absolute',
-            left: `${Math.round((windowWidth - stageWidth) / 2)}px`,
-            top: `${Math.round((windowHeight - stageHeight) / 2)}px`,
-            width: `${Math.round(stageWidth)}px`,
-            height: `${Math.round(stageHeight)}px`
-        });
+        this.shapeFrame = { width: Math.round(stageWidth), height: Math.round(stageHeight) };
     }
 
     // A captured style's pictures for a stage, or null if that stage has not been captured yet.
