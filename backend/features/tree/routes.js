@@ -142,11 +142,13 @@ router.get('/', (req, res) => {
     });
 });
 
-// The tree's leaves for a year: one per active feedback submission, oldest first, without flagged
-// feedback. GET /api/tree shows these, and the automatic growth stage counts them (countLiveTreeLeaves).
+// The tree's leaves for a year: one per visitor, their latest active feedback submission, oldest first,
+// without flagged feedback (onePerVisitor). GET /api/tree shows these, and the automatic growth stage counts
+// them (countLiveTreeLeaves).
 const LEAF_QUERY = `
     SELECT
         f.id AS feedback_id,
+        f.user_id,
         u.name,
         u.visit_count,
         u.created_at AS user_created_at,
@@ -169,11 +171,25 @@ const LEAF_QUERY = `
     ORDER BY f.created_at ASC, f.id ASC
 `;
 
+// One leaf per visitor: a visitor who sends the form again (to correct something filled in wrong or left out)
+// keeps one leaf on the tree, with what they sent last; the leaf of their earlier submission leaves the tree.
+// Every submission stays in the database and in the admin's lists. A visitor is one users row: the feedback
+// form gives a returning visitor (the same email and the same name) the same one (features/feedback/routes.js);
+// a visitor who gives no email cannot be recognised, so each of their submissions keeps its own leaf. The rows
+// come oldest first, so the last one of a visitor is their latest; the leaves stay in that order.
+function onePerVisitor(rows) {
+    const latest = new Map();
+    rows.forEach((row, index) => latest.set(row.user_id ?? `feedback-${row.feedback_id}`, index));
+    const keep = new Set(latest.values());
+    return rows.filter((row, index) => keep.has(index));
+}
+
 function loadLeafRows(treeYear, callback) {
     db.all(LEAF_QUERY, [treeYear], (error, rows) => {
         if (error) return callback(error);
-        const visibleRows = (rows || []).filter(row => !isFeedbackFlagged([row.comment, row.answer_values]));
-        return callback(null, visibleRows, (rows || []).length - visibleRows.length);
+        const visibleRows = onePerVisitor((rows || []).filter(row => !isFeedbackFlagged([row.comment, row.answer_values])));
+        const flaggedCount = (rows || []).filter(row => isFeedbackFlagged([row.comment, row.answer_values])).length;
+        return callback(null, visibleRows, flaggedCount);
     });
 }
 
@@ -377,5 +393,6 @@ module.exports = {
     countLiveTreeLeaves,
     // A feedback was saved here (features/feedback/routes.js): the tree screens are told at once.
     nudgeTreeScreens: () => liveEvents.nudge(),
-    treeProblem // <Jun Kai/> for the unit test of the 3 line limit
+    treeProblem, // <Jun Kai/> for the unit test of the 3 line limit
+    onePerVisitor // for its unit test (tests/unit/treeOneLeafPerVisitor.test.js)
 };
