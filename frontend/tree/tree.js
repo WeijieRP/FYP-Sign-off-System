@@ -159,6 +159,8 @@ class TreeManager {
         this.leavesContainer = document.getElementById('leavesContainer');
         this.loadingMessage = document.getElementById('loadingMessage');
         this.treeTitleBox = document.querySelector('.tree-title');
+        // its text or size changes: the bottom of the screen follows it (arrangeBottom)
+        if (this.treeTitleBox && 'ResizeObserver' in window) new ResizeObserver(() => this.arrangeBottom()).observe(this.treeTitleBox);
         this.treeTitle = document.getElementById('treeTitle');
         this.treeSubtitle = document.getElementById('treeSubtitle');
         this.yearReviewToggle = document.getElementById('yearReviewToggle');
@@ -443,6 +445,32 @@ class TreeManager {
         this.treeTitleBox.style.background = `rgba(255,255,255,${opacity})`;
         this.treeTitleBox.style.backdropFilter = `blur(${blur}px)`;
         this.treeTitleBox.style.webkitBackdropFilter = `blur(${blur}px)`;
+        this.arrangeBottom();
+    }
+
+    // With the title box at the bottom, the Year Review button (and its book) moves up above it when it would be
+    // under it, as on the 3D tree (frontend/3dTree/tree3d-settings.js arrangeBottom): measured on the screen as
+    // it is, so it follows the title box on any screen size or shape, and again when either changes.
+    arrangeBottom() {
+        cancelAnimationFrame(this.bottomFrame);
+        this.bottomFrame = requestAnimationFrame(() => {
+            const GAP = 10;
+            const moved = [this.yearReviewToggle, document.getElementById('yearReviewBook')].filter(Boolean);
+            moved.forEach(element => element.style.removeProperty('translate'));
+            const title = this.treeTitleBox;
+            const position = this.visualAssets?.treeTitleBox?.position ?? 'top-center';
+            if (!title || title.style.display === 'none' || !String(position).startsWith('bottom') || !this.yearReviewToggle) return;
+            const titleBox = title.getBoundingClientRect();
+            const button = this.yearReviewToggle.getBoundingClientRect();
+            if (!titleBox.width || !button.width || getComputedStyle(this.yearReviewToggle).display === 'none') return;
+            if (button.right <= titleBox.left || button.left >= titleBox.right || button.bottom <= titleBox.top - GAP) return;
+            const lift = button.bottom - titleBox.top + GAP;
+            // (the button is zoomed with the screen, tree.css: a zoomed element's move is zoomed too)
+            moved.forEach(element => {
+                const zoom = parseFloat(getComputedStyle(element).zoom) || 1;
+                element.style.setProperty('translate', `0 ${-Math.ceil(lift / zoom)}px`);
+            });
+        });
     }
 
     // ==================== INIT ====================
@@ -3043,6 +3071,7 @@ window.addEventListener('resize', () => {
     if (treeManager) {
         setTimeout(() => {
             treeManager.refreshTree();
+            treeManager.arrangeBottom();
         }, 150);
     }
 });

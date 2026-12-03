@@ -1500,7 +1500,10 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     viewRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
     viewUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
     const depth = Math.max(1, start.subVectors(restPosition, camera.position).dot(viewForward));
-    const halfHeight = depth * Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+    // The whole screen's half height at this depth: with the admin's screen shape the camera is framed for the
+    // shape but shows the whole screen round it (frameOnCanvas), and the row keeps to the screen's own bottom.
+    const screen = frameOnCanvas();
+    const halfHeight = depth * Math.tan(T.MathUtils.degToRad(camera.fov / 2)) * (screen.canvasHeight / screen.height);
     // Its place in its group's row at the bottom of the screen, below the tree: the row spread evenly over the
     // screen's width (from left to right, in half widths), clear of the title box, every leaf of the group the
     // same size on screen (half: its half size, in half heights), made smaller when the row is too narrow for
@@ -1508,7 +1511,7 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     const group = f.group;
     const count = Math.max(1, group.members.length);
     const slot = Math.max(0, group.members.indexOf(leaf));
-    const aspect = Math.max(0.3, camera.aspect);
+    const aspect = Math.max(0.3, screen.canvasWidth / screen.canvasHeight);
     // (From a normal leaf's size, so a VIP's leaf, larger on the tree, shows the same size as the others here.)
     if (group.half === null) group.half = (currentScale({ isVip: false }) * MODEL_SIZE * SHOWCASE_SIZE / 2) / halfHeight;
     const halfFor = (left, right) => Math.min(group.half, count > 1 ? ((right - left) / count) * aspect * 0.36 : group.half, aspect * 0.8);
@@ -1516,18 +1519,17 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     let half = halfFor(left, right);
     const rowAt = size => Math.min(-0.35, -1 + size + 0.06); // just above the bottom of the screen
     let rowY = rowAt(half);
-    // (the row is placed in the admin's screen shape, where the camera is framed: frameOnCanvas)
-    const frame = frameOnCanvas();
+    const canvasWidth = screen.canvasWidth, canvasHeight = screen.canvasHeight;
     for (const area of rowObstacles()) {
-      const rowTop = frame.top + ((1 - rowY - half) / 2) * frame.height, rowBottom = frame.top + ((1 - rowY + half) / 2) * frame.height;
+      const rowTop = ((1 - rowY - half) / 2) * canvasHeight, rowBottom = ((1 - rowY + half) / 2) * canvasHeight;
       if (area.bottom <= rowTop || area.top >= rowBottom) continue;
       // Beside the row (the title box, the Year Review button): the row keeps to the side of the screen away
       // from it, or, with it in the middle, the row goes just above it.
-      const areaLeft = ((area.left - frame.left) / frame.width) * 2 - 1, areaRight = ((area.right - frame.left) / frame.width) * 2 - 1;
+      const areaLeft = (area.left / canvasWidth) * 2 - 1, areaRight = (area.right / canvasWidth) * 2 - 1;
       const margin = 0.03;
       if (areaRight < 0) left = Math.max(left, areaRight + margin);
       else if (areaLeft > 0) right = Math.min(right, areaLeft - margin);
-      else rowY = 1 - (2 * (area.top - frame.top - half * (frame.height / 2) - 8)) / frame.height;
+      else rowY = 1 - (2 * (area.top - half * (canvasHeight / 2) - 8)) / canvasHeight;
       half = halfFor(left, right);
       if (areaRight < 0 || areaLeft > 0) rowY = rowAt(half);
     }
@@ -1571,7 +1573,7 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     const swing = Math.PI * f.swings * t; // a steady rhythm, as a falling leaf's
     const calm = (1 - s) ** 1.3;          // the swings die away as it arrives
     const sway = Math.sin(swing) * calm;
-    const amplitude = halfHeight * camera.aspect * f.reach;
+    const amplitude = halfHeight * aspect * f.reach;
     leaf.mesh.position.lerpVectors(start, restPosition, s)
       .addScaledVector(viewRight, f.side * amplitude * sway)
       .addScaledVector(viewUp, 0.16 * amplitude * Math.sin(swing) ** 2 * calm); // lifting at each end

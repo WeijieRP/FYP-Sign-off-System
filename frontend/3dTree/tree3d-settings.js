@@ -120,9 +120,10 @@ function placeTitleBox(position) {
 
   const [vertical, horizontal] = position.split('-');
   const edge = '22px';
-  // At the bottom it sits above the controls bar and the Year Review button.
+  // At the bottom it sits on the bottom edge, as in the other corners; what else is at the bottom and would be
+  // under it moves up above it (arrangeBottom).
   style.top = vertical === 'top' ? '14px' : 'auto';
-  style.bottom = vertical === 'top' ? 'auto' : '84px';
+  style.bottom = vertical === 'top' ? 'auto' : edge;
   if (horizontal === 'center') {
     style.left = '50%';
     style.right = 'auto';
@@ -143,7 +144,55 @@ function placeTitleBox(position) {
   } else if (vertical === 'bottom') {
     document.body.classList.add('title-at-bottom');
   }
+  arrangeBottom();
 }
+
+// ---------- The bottom of the screen ----------
+// With the title box at the bottom, whatever else is at the bottom and would be under it (the controls bar, the
+// Year Review button with its book, the credit) moves up together, BOTTOM_GAP above the title box, keeping its own
+// layout. It is measured on the screen as it is (any window size, screen shape, title text or panels) and again
+// whenever one of them changes, so the bottom always follows the title box.
+const BOTTOM_GAP = 10;
+const BOTTOM_ITEMS = [ // what is measured, and what moves with it
+  ['.dock .controls', ['.dock']],
+  ['.year-review-toggle', ['.year-review-toggle', '.year-review-book']],
+  ['.credit', ['.credit']],
+];
+let bottomFrame = 0;
+function arrangeBottom() {
+  cancelAnimationFrame(bottomFrame);
+  bottomFrame = requestAnimationFrame(arrangeBottomNow);
+}
+function arrangeBottomNow() {
+  const moved = BOTTOM_ITEMS.flatMap(([, move]) => move).map(selector => document.querySelector(selector)).filter(Boolean);
+  moved.forEach(element => element.style.removeProperty('translate'));
+  if (!masthead || masthead.style.display === 'none' || !document.body.classList.contains('title-at-bottom')) return;
+  const title = masthead.getBoundingClientRect();
+  if (!title.width || !title.height) return;
+  let lift = 0;
+  const under = [];
+  for (const [selector, move] of BOTTOM_ITEMS) {
+    const element = document.querySelector(selector);
+    if (!element || !element.getClientRects().length || getComputedStyle(element).visibility === 'hidden') continue;
+    const box = element.getBoundingClientRect();
+    if (!box.width || box.right <= title.left || box.left >= title.right || box.bottom <= title.top - BOTTOM_GAP) continue;
+    lift = Math.max(lift, box.bottom - title.top + BOTTOM_GAP);
+    under.push(...move);
+  }
+  if (lift <= 0) return;
+  // (The title card, Year Review and the credit are zoomed with the screen, scene.css: a zoomed element's move is
+  // zoomed too, so each moves by the lift in its own zoom.)
+  for (const selector of under) {
+    const element = document.querySelector(selector);
+    const zoom = parseFloat(element && getComputedStyle(element).zoom) || 1;
+    element?.style.setProperty('translate', `0 ${-Math.ceil(lift / zoom)}px`);
+  }
+}
+if (masthead && 'ResizeObserver' in window) new ResizeObserver(arrangeBottom).observe(masthead); // its text or size
+window.addEventListener('screen-shape', arrangeBottom);
+// The title card and the buttons grow and shrink with the screen (scene.js --screen-scale, a CSS scale, which a
+// ResizeObserver does not see): measured again after every change of it, once the new size has been drawn.
+window.addEventListener('screen-scale', () => requestAnimationFrame(arrangeBottom));
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -157,6 +206,7 @@ function applyPanels(settings) {
   body.toggle('hide-river-panel', !settings.showRiverPanel);
   body.toggle('hide-controls-bar', !settings.showControlsBar);
   body.toggle('hide-year-review', !settings.showYearReview);
+  arrangeBottom();
 }
 
 // ---------- Scene controls (once the scene is running and its controls are enabled) ----------
@@ -308,7 +358,7 @@ onLiveUpdate('tree', checkSettings);
 onLiveUpdate('ready', checkSettings);
 // Apply the scene settings as soon as the scene is running, without waiting for the next check.
 if (root) {
-  new MutationObserver(() => { if (latest && isReady()) applyControls(latest); })
+  new MutationObserver(() => { if (latest && isReady()) applyControls(latest); arrangeBottom(); })
     .observe(root, { attributes: true, attributeFilter: ['data-ready'] });
 }
 window.addEventListener('resize', () => { if (latest) placeTitleBox(latest.titleBox.position); });

@@ -123,7 +123,9 @@ async function start() {
     const fw=shape?Math.max(1,shape.width):w, fh=shape?Math.max(1,shape.height):h;
     // The title card, Year Review and the credit grow and shrink with the screen, as on the 2D tree: against the
     // design screen (1917 x 1007), so the ESG Centre's 7 m x 2 m wall or a small screen keeps them in proportion (scene.css).
-    document.documentElement.style.setProperty('--screen-scale',Math.min(4,Math.max(.3,Math.min(fw/1917,fh/1007))).toFixed(4));
+    // (They sit at the screen's own edges, with or without a screen shape, so they follow the whole screen.)
+    document.documentElement.style.setProperty('--screen-scale',Math.min(4,Math.max(.3,Math.min(w/1917,h/1007))).toFixed(4));
+    window.dispatchEvent(new Event('screen-scale')); // the bottom of the screen measured again (tree3d-settings.js)
     const baseRatio=drawingRatio(renderer,w,h,lowQuality,config.pixelBudget);
     renderer.setDrawingBufferSize(w,h,baseRatio*(lowQuality?frameBudget.scale:1));
     treeView.resize(fw/fh);
