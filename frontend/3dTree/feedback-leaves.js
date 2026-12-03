@@ -1147,14 +1147,26 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
 
   // Whether a leaf of this size at this point is fully on screen and not under the title box.
   const onScreen = new T.Vector3();
+  // Where the admin's screen shape is on the canvas, in canvas pixels (the whole canvas when there is none): the
+  // camera is framed for the shape and its view widened to the whole window round it (scene.js updateSize,
+  // setViewOffset), so the scene fills the screen. The camera's fov and aspect are the shape's.
+  function frameOnCanvas() {
+    const canvasWidth = renderer.domElement.clientWidth || window.innerWidth;
+    const canvasHeight = renderer.domElement.clientHeight || window.innerHeight;
+    const view = camera.view?.enabled ? camera.view : null;
+    if (!view) return { left: 0, top: 0, width: canvasWidth, height: canvasHeight, canvasWidth, canvasHeight };
+    const sx = canvasWidth / view.width, sy = canvasHeight / view.height;
+    return { left: -view.offsetX * sx, top: -view.offsetY * sy, width: view.fullWidth * sx, height: view.fullHeight * sy, canvasWidth, canvasHeight };
+  }
+
   // Where a leaf of this size at this point is on the canvas: its centre and half its size, in pixels.
   function onCanvas(position, size) {
     camera.updateMatrixWorld();
     onScreen.copy(position).project(camera);
-    const width = renderer.domElement.clientWidth || window.innerWidth;
-    const height = renderer.domElement.clientHeight || window.innerHeight;
+    const frame = frameOnCanvas();
+    const width = frame.canvasWidth, height = frame.canvasHeight;
     const depth = position.distanceTo(camera.position);
-    const half = (size / 2) / (2 * depth * Math.tan(T.MathUtils.degToRad(camera.fov / 2))) * height;
+    const half = (size / 2) / (2 * depth * Math.tan(T.MathUtils.degToRad(camera.fov / 2))) * frame.height;
     return { x: (onScreen.x + 1) / 2 * width, y: (1 - onScreen.y) / 2 * height, half, width, height, behind: onScreen.z > 1 };
   }
 
@@ -1322,8 +1334,9 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     const centre = labelCentre.clone().project(camera);
     alongMidrib.set(label.position.x + 0.01, 0, label.position.z).applyMatrix4(m).project(camera).sub(centre);
     textUp.set(label.position.x, 0, label.position.z - 0.01).applyMatrix4(m).project(camera).sub(centre);
-    alongMidrib.x *= camera.aspect;
-    textUp.x *= camera.aspect;
+    const frame = frameOnCanvas(); // across the whole canvas, which the camera's view may be widened to
+    alongMidrib.x *= frame.canvasWidth / frame.canvasHeight;
+    textUp.x *= frame.canvasWidth / frame.canvasHeight;
     // Left to right on screen (angle within -90..90 degrees, as the 2D names); a swaying or floating leaf
     // keeps its name's direction until it is clearly past upright, so the name never flickers over ...
     const lean = Math.abs(Math.atan2(alongMidrib.y, alongMidrib.x));
@@ -1503,18 +1516,18 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     let half = halfFor(left, right);
     const rowAt = size => Math.min(-0.35, -1 + size + 0.06); // just above the bottom of the screen
     let rowY = rowAt(half);
-    const canvasHeight = renderer.domElement.clientHeight || window.innerHeight;
-    const canvasWidth = renderer.domElement.clientWidth || window.innerWidth;
+    // (the row is placed in the admin's screen shape, where the camera is framed: frameOnCanvas)
+    const frame = frameOnCanvas();
     for (const area of rowObstacles()) {
-      const rowTop = ((1 - rowY - half) / 2) * canvasHeight, rowBottom = ((1 - rowY + half) / 2) * canvasHeight;
+      const rowTop = frame.top + ((1 - rowY - half) / 2) * frame.height, rowBottom = frame.top + ((1 - rowY + half) / 2) * frame.height;
       if (area.bottom <= rowTop || area.top >= rowBottom) continue;
       // Beside the row (the title box, the Year Review button): the row keeps to the side of the screen away
       // from it, or, with it in the middle, the row goes just above it.
-      const areaLeft = (area.left / canvasWidth) * 2 - 1, areaRight = (area.right / canvasWidth) * 2 - 1;
+      const areaLeft = ((area.left - frame.left) / frame.width) * 2 - 1, areaRight = ((area.right - frame.left) / frame.width) * 2 - 1;
       const margin = 0.03;
       if (areaRight < 0) left = Math.max(left, areaRight + margin);
       else if (areaLeft > 0) right = Math.min(right, areaLeft - margin);
-      else rowY = 1 - (2 * (area.top - half * (canvasHeight / 2) - 8)) / canvasHeight;
+      else rowY = 1 - (2 * (area.top - frame.top - half * (frame.height / 2) - 8)) / frame.height;
       half = halfFor(left, right);
       if (areaRight < 0 || areaLeft > 0) rowY = rowAt(half);
     }

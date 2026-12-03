@@ -551,13 +551,13 @@ class TreeManager {
                 const probe = new Image();
                 probe.onload = () => {
                     if (this.appliedTreeBackground === backgroundUrl) {
-                        (document.getElementById('treeContainer') || document.body).style.backgroundImage = `url('${backgroundUrl}')`;
+                        document.documentElement.style.setProperty('--tree-background', `url('${backgroundUrl}')`); // tree.css
                     }
                 };
                 probe.onerror = () => {
                     console.warn(`Tree background not found, using the default: ${backgroundUrl}`);
                     if (this.appliedTreeBackground === backgroundUrl) {
-                        (document.getElementById('treeContainer') || document.body).style.removeProperty('background-image');
+                        document.documentElement.style.removeProperty('--tree-background');
                     }
                 };
                 probe.src = backgroundUrl;
@@ -688,8 +688,9 @@ class TreeManager {
 
     // The admin's screen shape (2D Tree Display > Screen size, treeParameters.screenSize; the server checks it:
     // backend/features/parameters/screenSize.js). Auto: the tree fills the window, as it always has. A preset or a
-    // custom width and height: the tree is drawn in that shape, as large as the window allows, centred, black
-    // round it, for a display fed a picture of another shape (as an LED wall's controller often is). Everything
+    // custom width and height: the tree is drawn in that shape, as large as the window allows, centred, for a
+    // display fed a picture of another shape (as an LED wall's controller often is); the tree's background fills
+    // the rest of the screen round it, so nothing is left black (tree.css body.tree-fixed-shape). Everything
     // in the tree (pictures, leaves, title box, Year Review, details card) is inside #treeContainer, so it all
     // takes the shape, and layoutTreePictures fits the tree to it.
     applyScreenShape() {

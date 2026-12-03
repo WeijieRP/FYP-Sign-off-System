@@ -19,7 +19,7 @@ import { startingStage, stageModelUrl, prepareStageTree, perchSeats, canopyDrift
 import { growTree, matchingScale, previewGrowth } from './tree-growth.js';
 import { onTree3dSettings } from './tree3d-settings.js';
 import { addGlowLook, startingLook } from './glow-look.js';
-import { applyScreenShape } from './screen-shape.js';
+import { applyScreenShape, shapeFrame } from './screen-shape.js';
 import { captureTreePicture, CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_ZOOM, CAPTURE_FRAMING_ASPECT } from './capture-2d.js';
 
 // Edit these values for the installation.
@@ -117,12 +117,18 @@ async function start() {
       return;
     }
     const w = Math.max(1,view.clientWidth), h = Math.max(1,view.clientHeight);
+    // The admin's screen shape (screen-shape.js): the tree framed for the shape, where it sits in the view, and the
+    // camera's view widened to the whole window round it, so the scene fills the screen with no black round it.
+    const shape=shapeFrame();
+    const fw=shape?Math.max(1,shape.width):w, fh=shape?Math.max(1,shape.height):h;
     // The title card, Year Review and the credit grow and shrink with the screen, as on the 2D tree: against the
     // design screen (1917 x 1007), so the ESG Centre's 7 m x 2 m wall or a small screen keeps them in proportion (scene.css).
-    document.documentElement.style.setProperty('--screen-scale',Math.min(4,Math.max(.3,Math.min(w/1917,h/1007))).toFixed(4));
+    document.documentElement.style.setProperty('--screen-scale',Math.min(4,Math.max(.3,Math.min(fw/1917,fh/1007))).toFixed(4));
     const baseRatio=drawingRatio(renderer,w,h,lowQuality,config.pixelBudget);
     renderer.setDrawingBufferSize(w,h,baseRatio*(lowQuality?frameBudget.scale:1));
-    treeView.resize(w/h);
+    treeView.resize(fw/fh);
+    if (shape) camera.setViewOffset(fw,fh,-shape.x,-shape.y,w,h);
+    else if (camera.view?.enabled) camera.clearViewOffset();
   }
   updateSize();
   // The tree's growth stage, the same as the 2D tree's (tree-stage.js).
@@ -183,6 +189,8 @@ async function start() {
     weather.frameSky(camera);
   });
   resize.observe(view);
+  // A new screen shape can leave the view the same size (it fills the window either way): framed again for it.
+  window.addEventListener('screen-shape',()=>{ updateSize(); weather.frameSky(camera); });
   if (capture2d) { // a clear day, or a clear night with the glowing look (glow-look.js)
     weather.setSky(look.glow?2:0,camera,{seconds:.01});
     weather.setRain(0,.34,false);
