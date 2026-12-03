@@ -254,10 +254,14 @@ router.get('/years', (req, res) => {
     const sql = `
         SELECT
             f.id,
+            f.id AS feedback_id,
+            f.user_id,
+            u.name,
             f.created_at,
             f.comment,
             fa.answer_values
         FROM feedback f
+        LEFT JOIN users u ON f.user_id = u.id
         LEFT JOIN (
             SELECT feedback_id, GROUP_CONCAT(answer_value SEPARATOR ' ') AS answer_values
             FROM feedback_answers
@@ -278,9 +282,23 @@ router.get('/years', (req, res) => {
         }
 
         const yearMap = new Map();
-
+        // Each year's leaves as its tree draws them (loadLeafRows): one per visitor, or per name when the admin
+        // does not allow the same name on more than one leaf (onePerVisitor), so the Year Review's count is the
+        // tree's, whichever way it is set. The rows come newest first: each year's are taken oldest first.
+        const allowSameName = parametersStore.readParametersConfig()?.treeParameters?.allowSameNameLeaves === true;
+        const yearOf = row => Number(new Date(row.created_at).toLocaleString('en-US', { year: 'numeric', timeZone: 'Asia/Singapore' }));
+        const byYear = new Map();
         (rows || [])
             .filter(row => !isFeedbackFlagged([row.comment, row.answer_values]))
+            .reverse()
+            .forEach(row => {
+                const year = yearOf(row);
+                if (!byYear.has(year)) byYear.set(year, []);
+                byYear.get(year).push(row);
+            });
+        const leafRows = [...byYear.values()].flatMap(yearRows => onePerVisitor(yearRows, { allowSameName }));
+
+        leafRows
             .forEach(row => {
                 const createdAt = row.created_at;
                 const year = Number(new Date(createdAt).toLocaleString('en-US', { year: 'numeric', timeZone: 'Asia/Singapore' }));
