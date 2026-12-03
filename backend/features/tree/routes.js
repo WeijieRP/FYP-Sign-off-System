@@ -123,8 +123,8 @@ router.get('/', (req, res) => {
             (vipRows || []).map(v => String(v.name || '').trim().toLowerCase()).filter(Boolean)
         );
 
-        // 2) Get each feedback/pledge submission as its own leaf.
-        // A returning visitor can therefore grow multiple leaves instead of only updating one user row.
+        // 2) One leaf per visitor, with their latest feedback (loadLeafRows, onePerVisitor): a returning visitor's
+        // leaf stays the same leaf and shows what they sent last.
         const requestedYear = parseTreeYear(req.query.year);
         const treeYear = requestedYear || getCurrentTreeYear();
 
@@ -173,9 +173,11 @@ const LEAF_QUERY = `
 `;
 
 // One leaf per visitor: a visitor who sends the form again (to correct something filled in wrong or left out)
-// keeps one leaf on the tree, with what they sent last; the leaf of their earlier submission leaves the tree.
-// Every submission stays in the database and in the admin's lists. The rows come oldest first, so the last one
-// of a visitor is their latest; the leaves stay in that order.
+// keeps one leaf on the tree, with what they sent last. It stays the same leaf: the id, the date and the place in
+// the order of their first submission (leaf_id, leaf_created_at), so the 2D and 3D trees keep it where it is and
+// only write its new content on it (the name, the pledge, the badge), with no new leaf flying in; first_row is
+// that first submission (mapRowsToVisitors keeps the 2D leaf's spot from it). Every submission stays in the
+// database and in the admin's lists. The rows come oldest first, so the last one of a visitor is their latest.
 // Who is the same visitor depends on the admin's "Allow the same name on more than one leaf"
 // (treeParameters.allowSameNameLeaves, Tree Settings, shared by the 2D and 3D trees):
 //   - off (the default): the same name is one visitor (its case and spaces aside), so a name shows on one leaf
@@ -185,13 +187,20 @@ const LEAF_QUERY = `
 //     keeps one leaf.
 const visitorName = name => String(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 function onePerVisitor(rows, { allowSameName = false } = {}) {
-    const latest = new Map();
-    rows.forEach((row, index) => {
+    const visitors = new Map(); // in the order of each visitor's first submission
+    rows.forEach(row => {
         const name = allowSameName ? '' : visitorName(row.name);
-        latest.set(name ? `name:${name}` : (row.user_id ?? `feedback-${row.feedback_id}`), index);
+        const key = name ? `name:${name}` : (row.user_id ?? `feedback-${row.feedback_id}`);
+        const seen = visitors.get(key);
+        if (seen) seen.latest = row;
+        else visitors.set(key, { first: row, latest: row });
     });
-    const keep = new Set(latest.values());
-    return rows.filter((row, index) => keep.has(index));
+    return [...visitors.values()].map(({ first, latest }) => (latest === first ? first : {
+        ...latest,
+        leaf_id: first.feedback_id,
+        leaf_created_at: first.created_at,
+        first_row: first,
+    }));
 }
 
 function loadLeafRows(treeYear, callback) {
@@ -321,50 +330,69 @@ router.get('/years', (req, res) => {
 
 function mapRowsToVisitors(rows, vipSet) {
     return (rows || []).map(r => {
-        const name = String(r.name || '').trim();
-        const metadata = parseMetadata(r.metadata);
-        const retention = String(r.data_retention || '').toLowerCase();
-        const canShowName = retention === 'longterm' || retention === 'indefinite';
-        const displayName = canShowName ? name : 'Anonymous visitor';
-        const pledgeText = String(r.comment || metadata.pledge || '').trim();
-        const pledgeSnippet = pledgeText.length > 140 ? `${pledgeText.slice(0, 137)}...` : pledgeText;
-        const isVip = canShowName && vipSet.has(name.toLowerCase());
-        // Every topic the visitor chose in the pledge form (several can be ticked), each its own badge. With more
-        // than one badge the leaf is "Multiple pledges" (MULTI_PLEDGE_KEY), brown unless the admin sets another
-        // colour (Owner: Role 2, Wei Jie); with one, that badge as before.
-        const pledgeTopics = Array.isArray(metadata.pledgeTopics) && metadata.pledgeTopics.length
-            ? metadata.pledgeTopics.map(String)
-            : (metadata.pledgeTopic ? String(metadata.pledgeTopic).split(',').map(topic => topic.trim()).filter(Boolean) : []);
-        const badgeKeys = determineBadgeKeys({ pledgeTopics });
-        const badge = badgeKeys.length > 1
-            ? {
-                badgeKey: MULTI_PLEDGE_KEY,
-                badgeName: `Multiple pledges: ${badgeKeys.map(key => BADGE_CONFIGS[key]?.name || key).join(', ')}`,
-                badgeColor: MULTI_PLEDGE_COLOUR
-            }
-            : getBadgeSummary({
-                pledge: pledgeText,
-                pledgeTopic: metadata.pledgeTopic || pledgeTopics[0] || ''
-            });
-
-        return {
-            id: r.feedback_id || r.user_id,
-            name: displayName,
-            visit_count: Number(r.visit_count) || 1,
-            user_created_at: r.user_created_at,
-            created_at: r.created_at,
-            isVip,
-            badgeKey: badge.badgeKey,
-            badgeName: badge.badgeName,
-            badgeColor: badge.badgeColor,
-            badgeKeys, // every badge of the topics chosen (one for most visitors)
-            pledgeTopic: metadata.pledgeTopic || '',
-            pledgeTopics,
-            pledgeSnippet,
-            hasPublicName: canShowName,
-            privacyLabel: canShowName ? 'Name shown with long-term consent' : 'Name hidden for privacy'
-        };
+        const visitor = mapRowToVisitor(r, vipSet);
+        if (!r.first_row) return visitor;
+        // A visitor who sent the form again (onePerVisitor): the same leaf, with their latest content. The 2D tree
+        // places a leaf by its key, name, date and badge (frontend/tree/tree.js getVisitorSeed): leafSeed is that of
+        // the first submission, so the leaf keeps its spot even when the new name or badge differ.
+        const first = mapRowToVisitor(r.first_row, vipSet);
+        const when = value => (value instanceof Date ? value.toISOString() : String(value || ''));
+        // (Object.assign: the leaf's own fields stay those of mapRowToVisitor, which tests/unit/archivedLeaves.test.js
+        // compares with an archived leaf's.)
+        return Object.assign({}, visitor, {
+            id: r.leaf_id,
+            created_at: r.leaf_created_at,
+            updated_at: r.created_at,
+            leafSeed: [`feedback:${r.leaf_id}`, first.name || 'visitor', when(r.leaf_created_at), first.badgeKey || ''].join('|'),
+        });
     });
+}
+
+// One leaf of GET /api/tree from a row of the tree's query.
+function mapRowToVisitor(r, vipSet) {
+    const name = String(r.name || '').trim();
+    const metadata = parseMetadata(r.metadata);
+    const retention = String(r.data_retention || '').toLowerCase();
+    const canShowName = retention === 'longterm' || retention === 'indefinite';
+    const displayName = canShowName ? name : 'Anonymous visitor';
+    const pledgeText = String(r.comment || metadata.pledge || '').trim();
+    const pledgeSnippet = pledgeText.length > 140 ? `${pledgeText.slice(0, 137)}...` : pledgeText;
+    const isVip = canShowName && vipSet.has(name.toLowerCase());
+    // Every topic the visitor chose in the pledge form (several can be ticked), each its own badge. With more
+    // than one badge the leaf is "Multiple pledges" (MULTI_PLEDGE_KEY), brown unless the admin sets another
+    // colour (Owner: Role 2, Wei Jie); with one, that badge as before.
+    const pledgeTopics = Array.isArray(metadata.pledgeTopics) && metadata.pledgeTopics.length
+        ? metadata.pledgeTopics.map(String)
+        : (metadata.pledgeTopic ? String(metadata.pledgeTopic).split(',').map(topic => topic.trim()).filter(Boolean) : []);
+    const badgeKeys = determineBadgeKeys({ pledgeTopics });
+    const badge = badgeKeys.length > 1
+        ? {
+            badgeKey: MULTI_PLEDGE_KEY,
+            badgeName: `Multiple pledges: ${badgeKeys.map(key => BADGE_CONFIGS[key]?.name || key).join(', ')}`,
+            badgeColor: MULTI_PLEDGE_COLOUR
+        }
+        : getBadgeSummary({
+            pledge: pledgeText,
+            pledgeTopic: metadata.pledgeTopic || pledgeTopics[0] || ''
+        });
+
+    return {
+        id: r.feedback_id || r.user_id,
+        name: displayName,
+        visit_count: Number(r.visit_count) || 1,
+        user_created_at: r.user_created_at,
+        created_at: r.created_at,
+        isVip,
+        badgeKey: badge.badgeKey,
+        badgeName: badge.badgeName,
+        badgeColor: badge.badgeColor,
+        badgeKeys, // every badge of the topics chosen (one for most visitors)
+        pledgeTopic: metadata.pledgeTopic || '',
+        pledgeTopics,
+        pledgeSnippet,
+        hasPublicName: canShowName,
+        privacyLabel: canShowName ? 'Name shown with long-term consent' : 'Name hidden for privacy'
+    };
 }
 
 /**
@@ -405,5 +433,5 @@ module.exports = {
     // A feedback was saved here (features/feedback/routes.js): the tree screens are told at once.
     nudgeTreeScreens: () => liveEvents.nudge(),
     treeProblem, // <Jun Kai/> for the unit test of the 3 line limit
-    onePerVisitor // for its unit test (tests/unit/treeOneLeafPerVisitor.test.js)
+    onePerVisitor, mapRowsToVisitors // for their unit test (tests/unit/treeOneLeafPerVisitor.test.js)
 };

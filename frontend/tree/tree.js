@@ -910,6 +910,9 @@ class TreeManager {
     }
 
     getVisitorSeed(visitor, index) {
+        // A visitor who sent the form again keeps their first leaf's spot (backend/features/tree/routes.js leafSeed),
+        // whatever their new name or badge.
+        if (typeof visitor?.leafSeed === 'string' && visitor.leafSeed) return visitor.leafSeed;
         return [
             this.getLeafKey(visitor, index),
             visitor.name || 'visitor',
