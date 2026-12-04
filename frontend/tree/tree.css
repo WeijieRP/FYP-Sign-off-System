@@ -279,6 +279,27 @@ body.tree-from-3d #treeImageLeaves {
     mask-position: center;
 }
 
+/* Digital (the glowing tree, tree.js loadTreeImage): each visitor's leaf has a bright outline in a light shade of its
+   own colour, so it stands out on the glowing canopy, as the 3D tree's glowing leaves (3dTree/feedback-leaves.js).
+   The outline is the leaf's own shape a little larger, behind the leaf picture: the picture is drawn inside the
+   padding (content-box) while the mask keeps the whole box, so a thin rim of the background colour shows round it.
+   The box grows by as much, so the leaf keeps its size. The colour layer on top tints the rim like the leaf. */
+body.tree-style-digital .leaf.leaf-tinted:not(.vip)::before {
+    inset: calc(-1 * var(--leaf-outline, 5%));
+    padding: var(--leaf-outline, 5%);
+    box-sizing: border-box;
+    background-color: color-mix(in srgb, var(--leaf-badge-color, #4a7c59) 35%, #ffffff);
+    background-origin: border-box, content-box;
+    background-clip: border-box, border-box;
+}
+
+body.tree-style-digital .leaf.leaf-tinted:not(.vip):not(.leaf-neon-glow) {
+    filter:
+        drop-shadow(0 0 3px color-mix(in srgb, var(--leaf-badge-color, #4a7c59) 80%, #ffffff))
+        drop-shadow(0 0 9px color-mix(in srgb, var(--leaf-badge-color, #4a7c59) 45%, transparent))
+        drop-shadow(0 6px 10px rgba(0, 0, 0, 0.3));
+}
+
 /* After its light time (the tint window, "A leaf stays light for") a leaf keeps its badge colour, in a darker
    shade; tree.js fades it in smoothly (playLeafTintFade, LEAF_TINT_DARK_FILTER: the same filter). */
 .leaf.leaf-tinted.leaf-tint-aged:not(.vip)::before {

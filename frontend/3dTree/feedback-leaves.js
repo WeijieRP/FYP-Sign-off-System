@@ -86,6 +86,10 @@ const OLD_MIN_LIGHTNESS = 0.24;  // an older leaf's dark shade may be this dark,
 // by TINT_BOOST (displayColour).
 const VEIN_GLOW = 0.65;          // how brightly the veins glow
 const RIM_GLOW = 0.6;            // how brightly the leaf's outline glows (in its own colour)
+// The outline round the very edge of the leaf: a crisp line in a light shade of its own colour, so each visitor's
+// leaf stands out on the glowing canopy (the 2D tree's Digital leaves have the same, tree.css tree-style-digital).
+const OUTLINE = 1.1;             // how bright the outline line is
+const OUTLINE_LIGHT = 0.45;      // how much white is in its colour (0 = the leaf's own colour, 1 = white)
 const SHIMMER_EVERY = 7;         // seconds between the light sweeps across a leaf (each leaf at its own time)
 const SHIMMER_SWEEP = 1.3;       // seconds a sweep takes to cross the leaf
 const GLOW_FRAGMENT = `
@@ -101,6 +105,8 @@ const GLOW_FRAGMENT = `
   // The outline: a thin bright line and a wider glow just inside it.
   float rimLine = smoothstep( .1, .5, 1. - texture2D( map, vMapUv, 1.5 ).a );
   float rimGlow = 1. - texture2D( map, vMapUv, 3.5 ).a;
+  // The outline line: only the outermost edge of the leaf (its picture's outline, barely blurred)
+  float edgeLine = smoothstep( .04, .3, 1. - texture2D( map, vMapUv, .6 ).a );
   float middle = texture2D( map, vMapUv, 5. ).a; // 1 in the middle of the blade, less towards its edge
   vec3 tint = diffuseColor.rgb / ${TINT_BOOST.toFixed(2)};
   vec3 glow = mix( tint, vec3( 1. ), .2 );   // little white, so the colour stays vivid
@@ -115,6 +121,7 @@ const GLOW_FRAGMENT = `
     + glow * ${VEIN_GLOW.toFixed(2)} * vein
     + vivid * ( .35 * rimGlow + ${RIM_GLOW.toFixed(2)} * rimLine )
     + hot * .7 * sweep;
+  diffuseColor.rgb = mix( diffuseColor.rgb, mix( vivid, vec3( 1. ), ${OUTLINE_LIGHT.toFixed(2)} ) * ${OUTLINE.toFixed(2)}, edgeLine );
   diffuseColor.a *= texel.a;
 #endif
 `;

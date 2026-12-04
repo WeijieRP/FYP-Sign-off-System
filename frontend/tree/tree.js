@@ -685,6 +685,8 @@ class TreeManager {
             if (!shown) console.warn(`The ${this.treeStyle} pictures for stage ${stage} could not be loaded; showing the painted tree.`);
         }
         document.body.classList.toggle('tree-from-3d', shown);
+        // Digital (the glowing tree): the visitors' leaves get a glowing outline in their own colour (tree.css)
+        document.body.classList.toggle('tree-style-digital', shown && this.treeStyle === 'digital');
         this.treePictureMeta = shown ? captured.meta : null;
         // The picture's sky and water colours fill any room it leaves above and below it on this screen (tree.css).
         const edges = shown ? this.treeEdgeColours(this.treeImage) : null;
