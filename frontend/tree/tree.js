@@ -124,6 +124,7 @@ const LEAF_NAME_BASE_FONT_PX = 9;
 // The screen the 2D tree was designed on; on any other screen that view is scaled to fit (layoutTreePictures).
 const DESIGN_SCREEN = Object.freeze({ width: 1917, height: 1007 });
 const DESIGN_ASPECT = 16 / 9;     // the designed part of a picture captured from the 3D tree (its middle)
+const CAPTURED_TREE_SPAN = 0.4;   // the full-grown tree's width in a captured picture (stage 4's canopy: 1458 of 3840)
 const PAINTED_TREE_WIDTH = 2200;  // the painted tree's width on the design screen (it was fixed in tree.css)
 
 // How wide a name box may be (% of the leaf box) at a given box height (%) and still stay on the
@@ -692,8 +693,9 @@ class TreeManager {
     // a 16:9 screen shows it as designed, a wider one fits the tree to its height and shows more of the scene at
     // the sides, a narrower one fits it to its width. The leaves, their names and the leaf area scale with it
     // (screenScale), so the tree keeps its look. A picture captured from the 3D tree (Natural, Digital) is a wide
-    // panorama whose middle 16:9 is the designed view, so a wide screen is filled with more of the valley; any
-    // room it leaves (a screen wider than the panorama, or an upright one) shows a soft blurred copy of it.
+    // panorama whose middle 16:9 is the designed view, so a wide screen is filled with more of the valley, and it is
+    // enlarged to cover the whole screen whatever the admin's screen shape; only room it cannot cover without
+    // cutting off the tree (an upright screen) shows a soft blurred copy of it.
     layoutTreePictures() {
         // The tree is fitted to the admin's screen shape when there is one (applyScreenShape), otherwise to the screen.
         const box = this.shapeFrame || this.leavesContainer?.getBoundingClientRect();
@@ -702,13 +704,26 @@ class TreeManager {
         const scale = Math.min(width / DESIGN_SCREEN.width, height / DESIGN_SCREEN.height);
         const meta = this.treePictureMeta;
         let pictureWidth;
+        let grow = 1;
         if (meta?.width && meta?.height) {
             const designWidth = Math.min(meta.width, meta.height * DESIGN_ASPECT);
             pictureWidth = meta.width * Math.min(width / designWidth, height / meta.height);
+            // The picture covers the whole screen, whatever its size or the admin's shape, so no blurred band
+            // is left above, below or beside it: it is enlarged (the leaves with it) until it does, as long as
+            // the whole tree still fits across the screen (an upright screen keeps the blurred copy instead).
+            const screen = this.leavesContainer?.getBoundingClientRect();
+            const screenWidth = screen?.width || window.innerWidth || width;
+            const screenHeight = screen?.height || window.innerHeight || height;
+            const coverWidth = Math.max(screenWidth, screenHeight * meta.width / meta.height);
+            const widestTree = meta.width * CAPTURED_TREE_SPAN;
+            const largest = Math.max(pictureWidth, screenWidth * 0.92 * meta.width / widestTree);
+            const shownWidth = Math.max(pictureWidth, Math.min(coverWidth, largest));
+            grow = shownWidth / pictureWidth;
+            pictureWidth = shownWidth;
         } else {
             pictureWidth = PAINTED_TREE_WIDTH * scale;
         }
-        this.screenScale = Math.min(4, Math.max(0.3, scale));
+        this.screenScale = Math.min(4, Math.max(0.3, scale * grow));
         [this.treeImage, this.treeImageLeaves].forEach(image => {
             if (image) image.style.width = `${Math.round(pictureWidth)}px`;
         });

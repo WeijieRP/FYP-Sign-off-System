@@ -139,6 +139,13 @@ body.tree-from-3d #treeImageLeaves.stage-leaves-upward {
     opacity: 0;
 }
 
+/* The captured picture covers the screen (tree.js layoutTreePictures), so it may be taller than the screen:
+   its height follows its width, never squeezed. */
+body.tree-from-3d #treeImage,
+body.tree-from-3d #treeImageLeaves {
+    max-height: none;
+}
+
 /* =========================
    LEAVES
    ========================= */
