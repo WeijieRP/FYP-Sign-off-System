@@ -11,7 +11,7 @@ test('nothing chosen is Auto: the tree fits the screen', () => {
 });
 
 test('a preset gets its own shape, whatever width and height come with it', () => {
-    assert.deepEqual(normalizeScreenSize({ preset: 'led-wall-7x2' }), { preset: 'led-wall-7x2', width: 7, height: 2 });
+    assert.deepEqual(normalizeScreenSize({ preset: 'led-wall-6x2' }), { preset: 'led-wall-6x2', width: 6, height: 2 });
     assert.deepEqual(normalizeScreenSize({ preset: 'upright-9x16', width: 1, height: 1 }), { preset: 'upright-9x16', width: 1080, height: 1920 });
     assert.ok(Object.keys(SCREEN_PRESETS).includes('custom'));
 });
@@ -39,4 +39,18 @@ test('the 3D tree has its own screen size, Auto by default, checked the same way
     assert.equal(DEFAULT_TREE3D_PARAMETERS.screenSize.preset, 'auto');
     assert.deepEqual(normalizeTree3dParameters({ screenSize: { preset: 'custom', width: 7, height: 2 } }).screenSize, { preset: 'custom', width: 7, height: 2 });
     assert.throws(() => normalizeTree3dParameters({ screenSize: { preset: 'custom', width: 1, height: 50 } }), /10 times/);
+});
+
+test('the admin screen size list and the server presets are the same', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const admin = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'admin', 'js', 'tree.js'), 'utf8');
+    const list = admin.slice(admin.indexOf('const SCREEN_SIZE_PRESETS'), admin.indexOf('];', admin.indexOf('const SCREEN_SIZE_PRESETS')));
+    const offered = [...list.matchAll(/\['([a-z0-9-]+)', '[^']*', (null|[\d.]+), (null|[\d.]+)\]/g)]
+        .map(([, key, width, height]) => [key, width === 'null' ? null : Number(width), height === 'null' ? null : Number(height)]);
+    assert.deepEqual(offered, Object.entries(SCREEN_PRESETS).map(([key, preset]) => [key, preset.width, preset.height]));
+});
+
+test('a screen saved with the retired 7 m x 2 m preset keeps its shape', () => {
+    assert.deepEqual(normalizeScreenSize({ preset: 'led-wall-7x2' }), { preset: 'custom', width: 7, height: 2 });
 });
