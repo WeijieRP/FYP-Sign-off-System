@@ -2993,13 +2993,41 @@ let treeManager;
 // ==================== EVENT LISTENERS ====================
 
 const treeTile = new URLSearchParams(location.search).get('tile') === 'tree';
-window.addEventListener('load', async () => {
-    if (!treeTile && location.pathname.replace(/\/$/, '') === '/tree' && !location.search) {
+const treeWallPage = !treeTile && location.pathname.replace(/\/$/, '') === '/tree' && !location.search;
+
+// The wall layout (admin's wall editor, layoutSettings.wallItems) to draw at /tree, or null when /tree shows the tree
+// itself: no layout, an empty one, or one that is only the tree filling the whole wall. A wall draws each item in a
+// 16:9 frame, so the tree is shown itself whenever it is the whole wall: it then fills the screen in the admin's
+// screen size and shows every tree setting as saved.
+function wallLayoutToDraw(layout) {
+    const items = layout?.wallItems;
+    if (!Array.isArray(items) || items.length === 0) return null;
+    const [only] = items;
+    const wholeWall = items.length === 1 && only?.kind === 'tree'
+        && Number(only.x) <= 0 && Number(only.y) <= 0 && Number(only.w) >= 100 && Number(only.h) >= 100;
+    return wholeWall ? null : items;
+}
+
+// /tree reloads when a saved wall layout changes between a wall and the tree on its own, so it shows what was saved.
+function watchWallLayout(shownItems) {
+    const shown = JSON.stringify(shownItems);
+    window.setInterval(async () => {
         try {
             const response = await fetch('/api/parameters', { cache: 'no-store' });
             const data = await response.json();
-            const items = data.parameters?.layoutSettings?.wallItems;
-            if (response.ok && Array.isArray(items)) {
+            if (response.ok && data.success && JSON.stringify(wallLayoutToDraw(data.parameters?.layoutSettings)) !== shown) window.location.reload();
+        } catch { /* the server may be restarting: checked again next time */ }
+    }, 15000);
+}
+
+window.addEventListener('load', async () => {
+    if (treeWallPage) {
+        try {
+            const response = await fetch('/api/parameters', { cache: 'no-store' });
+            const data = await response.json();
+            const items = response.ok ? wallLayoutToDraw(data.parameters?.layoutSettings) : null;
+            if (response.ok) watchWallLayout(items);
+            if (items) {
                 const stage = document.createElement('main');
                 stage.className = 'wall-stage published';
                 window.WallComposition.setSearchEngine(stage, data.parameters.layoutSettings.wallSearchEngineId);
