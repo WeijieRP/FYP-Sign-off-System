@@ -121,16 +121,40 @@ body {
    any screen (2200px is the design screen's width, before the script runs).
    Natural and Digital styles (the admin's 2D Tree Display, checklist item 12; tree.js loadTreeImage): the
    tree's picture is the 3D tree in its scene, a wide panorama; the canopy picture under it is the same size and
-   never seen, only measured, so the leaves sit on the tree's foliage. Any room the picture leaves on this screen
-   shows a soft, blurred copy of it. */
-body.tree-from-3d #treeContainer::before {
+   never seen, only measured, so the leaves sit on the tree's foliage. The picture covers the screen; on a screen
+   too tall for that without cutting off the tree, the room above and below shows the picture's own sky and water,
+   drawn out from its edges (tree.js layoutTreePictures sets the sizes). */
+body.tree-from-3d #treeContainer::before,
+body.tree-from-3d #treeContainer::after {
     content: '';
+    display: var(--tree-band-display, none);
     position: absolute;
-    inset: -60px;
+    left: -20px;
+    right: -20px;
+    height: var(--tree-band-height, 0);
     z-index: 0;
-    background: var(--tree-backdrop) center / cover no-repeat;
-    filter: blur(28px) brightness(0.85);
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 100% 100%, var(--tree-picture-width, 100%) 100%;
     pointer-events: none;
+}
+
+/* Above the picture: its sky's colours (tree.js treeEdgeColours), darker towards the screen's top */
+body.tree-from-3d #treeContainer::before {
+    top: -20px;
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 75%), var(--tree-edge-top, none);
+}
+
+/* Below the picture: its water's colours, darker towards the screen's bottom */
+body.tree-from-3d #treeContainer::after {
+    bottom: -20px;
+    background-image: linear-gradient(to top, rgba(0, 0, 0, 0.35), transparent 75%), var(--tree-edge-bottom, none);
+}
+
+/* With room above and below, the picture's top and bottom edges fade into those colours */
+body.tree-from-3d.tree-banded #treeImage {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 6%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 6%, #000 94%, transparent 100%);
 }
 
 body.tree-from-3d #treeImageLeaves,

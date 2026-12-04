@@ -125,6 +125,9 @@ const LEAF_NAME_BASE_FONT_PX = 9;
 const DESIGN_SCREEN = Object.freeze({ width: 1917, height: 1007 });
 const DESIGN_ASPECT = 16 / 9;     // the designed part of a picture captured from the 3D tree (its middle)
 const CAPTURED_TREE_SPAN = 0.4;   // the full-grown tree's width in a captured picture (stage 4's canopy: 1458 of 3840)
+const EDGE_COLOUR_COLUMNS = 12;   // colours taken across a captured picture's top and bottom to fill the room above and below it
+const BAND_OVERLAP = 20;          // px each filled band reaches past the screen's edge (tree.css)
+const PICTURE_FADE = 0.06;        // the share of the picture's height that fades into the band at its top and bottom (tree.css)
 const PAINTED_TREE_WIDTH = 2200;  // the painted tree's width on the design screen (it was fixed in tree.css)
 
 // How wide a name box may be (% of the leaf box) at a given box height (%) and still stay on the
@@ -678,9 +681,12 @@ class TreeManager {
         }
         document.body.classList.toggle('tree-from-3d', shown);
         this.treePictureMeta = shown ? captured.meta : null;
-        // A soft, blurred copy of the picture fills any room it leaves on this screen (tree.css).
-        if (shown) document.body.style.setProperty('--tree-backdrop', `url('${captured.scene}')`);
-        else document.body.style.removeProperty('--tree-backdrop');
+        // The picture's sky and water colours fill any room it leaves above and below it on this screen (tree.css).
+        const edges = shown ? this.treeEdgeColours(this.treeImage) : null;
+        ['top', 'bottom'].forEach(edge => {
+            if (edges) document.body.style.setProperty(`--tree-edge-${edge}`, edges[edge]);
+            else document.body.style.removeProperty(`--tree-edge-${edge}`);
+        });
         if (!shown) await this.loadPaintedTreeImage();
         this.treePictureKey = shown ? key : `painted|${stage}`;
         this.updateStageLeavesVisibility();
@@ -720,14 +726,52 @@ class TreeManager {
             const shownWidth = Math.max(pictureWidth, Math.min(coverWidth, largest));
             grow = shownWidth / pictureWidth;
             pictureWidth = shownWidth;
+            // Room left above and below (an upright or tall screen): filled with the colours of the picture's own
+            // top and bottom, the sky and the water, which its edges fade into (tree.css, treeEdgeColours).
+            const pictureHeight = pictureWidth * meta.height / meta.width;
+            const band = (screenHeight - pictureHeight) / 2;
+            const style = document.body.style;
+            document.body.classList.toggle('tree-banded', band > 1);
+            if (band > 1) {
+                style.setProperty('--tree-band-display', 'block');
+                // past the screen's edge, and under the whole of the picture's faded edge (6% of its height)
+                style.setProperty('--tree-band-height', `${Math.ceil(band + BAND_OVERLAP + pictureHeight * PICTURE_FADE + 2)}px`);
+                style.setProperty('--tree-picture-width', `${Math.round(pictureWidth)}px`);
+            } else {
+                style.setProperty('--tree-band-display', 'none');
+            }
         } else {
             pictureWidth = PAINTED_TREE_WIDTH * scale;
+            document.body.classList.remove('tree-banded');
         }
         this.screenScale = Math.min(4, Math.max(0.3, scale * grow));
         [this.treeImage, this.treeImageLeaves].forEach(image => {
             if (image) image.style.width = `${Math.round(pictureWidth)}px`;
         });
         document.body.style.setProperty('--tree-screen-scale', this.screenScale.toFixed(4));
+    }
+
+    // The colours across a captured picture's top and bottom edges (its sky and its water), each as a left-to-right
+    // gradient (CSS), to fill the room the picture leaves above and below it on a tall screen. Null if unreadable.
+    treeEdgeColours(image) {
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = EDGE_COLOUR_COLUMNS;
+            canvas.height = 24; // each row: about 4% of the picture's height
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.imageSmoothingQuality = 'high';
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const row = y => {
+                const data = context.getImageData(0, y, canvas.width, 1).data;
+                const stops = [];
+                for (let i = 0; i < data.length; i += 4) stops.push(`rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]})`);
+                return `linear-gradient(to right, ${stops.join(', ')})`;
+            };
+            return { top: row(0), bottom: row(canvas.height - 1) };
+        } catch (error) {
+            console.warn('The edge colours of the tree picture could not be read.', error);
+            return null;
+        }
     }
 
     // The admin's screen shape (2D Tree Display > Screen size, treeParameters.screenSize; the server checks it:
