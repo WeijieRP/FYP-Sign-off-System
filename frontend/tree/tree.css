@@ -83,7 +83,7 @@ body {
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%);
+    transform: translate(var(--tree-view-x, 0px), var(--tree-view-y, 0px)) translate(-50%, -50%);
     width: min(100vw, var(--tree-fit-width, 175vh));
     max-height: 100vh;
     height: auto;
@@ -99,7 +99,7 @@ body {
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%);
+    transform: translate(var(--tree-view-x, 0px), var(--tree-view-y, 0px)) translate(-50%, -50%);
     width: min(100vw, var(--tree-fit-width, 175vh));
     max-height: 100vh;
     height: auto;
@@ -111,7 +111,7 @@ body {
 }
 
 #treeImageLeaves.stage-leaves-upward {
-    transform: translate(-50%, -51.9%);
+    transform: translate(var(--tree-view-x, 0px), var(--tree-view-y, 0px)) translate(-50%, -51.9%);
     /* main uses this line instead, so the leaves move with the screen size:
        transform: translate(-50%, calc(-50% - 28px * var(--tree-screen-scale, 1)));
        keep one of the two before this branch merges into main */
@@ -159,7 +159,7 @@ body.tree-from-3d.tree-banded #treeImage {
 
 body.tree-from-3d #treeImageLeaves,
 body.tree-from-3d #treeImageLeaves.stage-leaves-upward {
-    transform: translate(-50%, -50%);
+    transform: translate(var(--tree-view-x, 0px), var(--tree-view-y, 0px)) translate(-50%, -50%);
     opacity: 0;
 }
 
@@ -557,6 +557,24 @@ body.tree-from-3d #treeImageLeaves {
     perspective: 1200px;
     perspective-origin: 50% 62%;
     transform-style: preserve-3d;
+}
+
+/* The admin's 2D View & Zoom (tree.js applyScreenView): the tree's pictures (above) and its leaves move together
+   when the view is moved off the tree's middle (--tree-view-x and --tree-view-y, set by layoutTreePictures). */
+body.tree-view-moved #leavesContainer {
+    transform: translate(var(--tree-view-x, 0px), var(--tree-view-y, 0px));
+}
+
+/* In the admin's preview the 2D tree can be dragged to move the view (tree.js enableViewEditor) */
+body.tree-view-editor #treeContainer {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+body.tree-view-editor.tree-view-dragging #treeContainer {
+    cursor: grabbing;
 }
 
 #leavesContainer .leaf {

@@ -139,7 +139,8 @@ function applySidebarRole(role) {
 const TREE_CHANGE_ACTION = /^(save|upload|select|revert|reset|use|delete|trigger|capture|turnOn|set)[A-Z]/;
 // buttons his scripts build later without an onclick: the music list (Use, Delete) and the saved views (Use on 3D
 // screen, Delete; Load in preview only moves the preview, so it stays)
-const TREE_CHANGE_BUTTONS = '#tree3d-musicList button, #tree3d-viewList .view3d-actions button:first-child, #tree3d-viewList .view3d-delete';
+const TREE_CHANGE_BUTTONS = '#tree3d-musicList button, #tree3d-viewList .view3d-actions button:first-child, #tree3d-viewList .view3d-delete, '
+    + '#tree2d-viewList .view3d-actions button:first-child, #tree2d-viewList .view3d-delete';
 // the picture tiles and colour swatches only choose a value: they stay in sight, locked like the fields
 const TREE_LOCKED_BUTTONS = '#param-treeBackgroundList > button, #param-existingLeafList > button, #param-existingVipLeafList > button, .leaf3d-swatches button';
 let treeViewOnlyWatch = null;

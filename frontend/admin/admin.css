@@ -9805,7 +9805,7 @@ button.treeadj-fold-toggle:focus-visible { outline: 2px solid var(--l3-focus, #2
 .treeadj-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #0b1712; }
 .treeadj-screen .treeadj-frame,
 .treeadj-screen .view3d-frame { position: absolute; top: 0; left: 0; right: auto; bottom: auto; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; }
-.treeadj-screen .treeadj-frame { pointer-events: none; }
+/* the 2D preview can be zoomed and dragged (2D View & Zoom, admin/js/tree.js) */
 .treeadj-screen .view3d-frame-box { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
 .treeadj-screen[data-kind="2d"] .view3d-frame-box,
 .treeadj-screen[data-kind="3d"] .treeadj-frame { display: none; }

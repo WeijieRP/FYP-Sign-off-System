@@ -226,6 +226,15 @@ const TREEADJ_FOLDS = {
         summary: () => [treeAdjChecked('tree3d-glowLook') ? 'Glowing look' : 'Natural look', treeAdjChosenText('tree3d-weatherSource'),
             treeAdjChecked('tree3d-soundEnabled') ? 'sound on' : 'sound off'].filter(Boolean).join(', ')
     },
+    view2d: {
+        kinds: ['2d'],
+        values: () => ({}), // a snapshot is saved by its own button at once
+        summary: () => {
+            const views = typeof tree2dViews !== 'undefined' ? tree2dViews : null;
+            const inUse = views?.saved?.find((view) => view.id === views.inUse);
+            return inUse ? `Screens show "${inUse.name}"` : 'Screens show the standard view';
+        }
+    },
     view3d: {
         kinds: ['3d'],
         values: () => ({}), // a snapshot is saved by its own button at once
@@ -374,12 +383,12 @@ const TREEADJ_REPLACED = /^(saveTreeParameters|saveTreeTitleSettings|saveParamet
 // fields stay; the section headings become plain titles, every section is open, and the tab bar shows one tab's
 // sections at a time. The 2D/3D choice on top becomes "The wall shows" with the tree being edited beside it.
 const TREEADJ_TABS = {
-    '2d': [['tree', 'Tree', ['tree-display']], ['background', 'Background', ['background']], ['leaves', 'Leaves', ['leaf', 'vip-leaf']],
+    '2d': [['tree', 'Tree', ['tree-display']], ['view', 'View & zoom', ['view2d']], ['background', 'Background', ['background']], ['leaves', 'Leaves', ['leaf', 'vip-leaf']],
         ['title', 'Title box', ['title-box']], ['motion', 'Leaf motion', ['canopy']]],
     '3d': [['growth', 'Growth', ['stage3d']], ['area', 'Leaf area', ['visual3d']], ['scene', 'Scene', ['scene3d']], ['view', 'View & zoom', ['view3d']],
         ['leaves3d', 'Leaves', ['leaf3d']], ['vip3d', 'VIP leaves', ['vip3d']], ['title3d', 'Title box', ['title3d']]]
 };
-const TREEADJ_TITLES = { 'tree-display': 'Tree', background: 'Background', leaf: 'Visitor leaf', 'vip-leaf': 'VIP leaf', 'title-box': 'Title box', canopy: 'Leaf motion and badge colours',
+const TREEADJ_TITLES = { 'tree-display': 'Tree', view2d: 'View and zoom', background: 'Background', leaf: 'Visitor leaf', 'vip-leaf': 'VIP leaf', 'title-box': 'Title box', canopy: 'Leaf motion and badge colours',
     stage3d: 'Growth stage', visual3d: 'Leaf area and motion', scene3d: 'Scene', view3d: 'View and zoom', leaf3d: 'Leaves', vip3d: 'VIP leaves', title3d: 'Title box' };
 let treeAdjTab = { '2d': null, '3d': null };
 try { treeAdjTab = { ...treeAdjTab, ...(JSON.parse(localStorage.getItem('treeAdjTab') || '{}') || {}) }; } catch { /* the first tab then */ }
@@ -686,7 +695,7 @@ function treeAdjPending() {
     const groups = new Set();
     const folds = [];
     Object.keys(TREEADJ_FOLDS).forEach((fold) => {
-        if (fold === 'display' || fold === 'view3d') return;
+        if (fold === 'display' || fold === 'view2d' || fold === 'view3d') return;
         const paths = treeAdjChanges(fold);
         if (!paths.length) return;
         folds.push(fold);
@@ -754,7 +763,7 @@ async function treeAdjDiscard() {
 let treeAdjBarNote = '';
 function treeAdjShowBar(note) {
     if (note !== undefined) treeAdjBarNote = note;
-    const folds = treeAdjNamed(Object.keys(treeAdjChangesNow).filter((fold) => fold !== 'display' && fold !== 'view3d'), treeAdjChangesNow);
+    const folds = treeAdjNamed(Object.keys(treeAdjChangesNow).filter((fold) => fold !== 'display' && fold !== 'view2d' && fold !== 'view3d'), treeAdjChangesNow);
     const tag = treeAdjEl('treeadj-bar-tag');
     const names = treeAdjEl('treeadj-bar-names');
     const status = treeAdjEl('treeadj-bar-status');
@@ -1052,6 +1061,7 @@ async function treeAdjReadSaved() {
         const response = await fetch('/api/parameters', { cache: 'no-store' });
         const data = await response.json();
         if (response.ok && data.success && data.parameters) treeAdjSaved = data.parameters;
+        if (typeof useTree2dViews === 'function') useTree2dViews(treeAdjSaved?.treeParameters); // the 2D View & Zoom list
     } catch (error) {
         console.warn('Tree Settings: the saved settings could not be read.', error);
     }

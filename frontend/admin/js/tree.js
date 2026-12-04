@@ -1555,3 +1555,163 @@ function showTreePicturesAdminOnly(list, what) {
     list.appendChild(note);
 }
 // <Jun Kai end>
+
+// ---------- 2D View & Zoom ----------
+// As the 3D tree's View & Zoom (admin/js/tree3d.js): the 2D tree in Tree Settings' preview is zoomed (mouse wheel or
+// the buttons) and moved (dragged); its view (window.esgTree2dView in the preview, frontend/tree/tree.js
+// enableViewEditor: zoom, x, y) is saved as a snapshot in treeParameters.savedViews, and the one chosen for the 2D
+// screens is screenView ('' = the standard view; backend/features/parameters/tree2dView.js). /tree shows it.
+let tree2dViews = { saved: [], inUse: '' };
+let tree2dViewsShown = '';
+let tree2dViewTimer = null;
+
+function tree2dViewEditor() {
+    try { return document.getElementById('treeadj-frame-2d')?.contentWindow?.esgTree2dView || null; } catch { return null; }
+}
+
+function describeTree2dView(view) {
+    const zoom = `Zoom ${Math.round(Number(view.zoom) * 100)}%`;
+    const x = Math.round(Number(view.x) * 100), y = Math.round(Number(view.y) * 100);
+    const moved = [x ? `${Math.abs(x)}% ${x > 0 ? 'right' : 'left'}` : '', y ? `${Math.abs(y)}% ${y > 0 ? 'down' : 'up'}` : ''].filter(Boolean);
+    return moved.length ? `${zoom} · moved ${moved.join(' and ')}` : `${zoom} · centred`;
+}
+
+// the saved views as the server has them (Tree Settings reads them: treeAdjReadSaved); the list is drawn again
+// only when they changed
+function useTree2dViews(treeParameters) {
+    if (!treeParameters) return;
+    tree2dViews = {
+        saved: Array.isArray(treeParameters.savedViews) ? treeParameters.savedViews : [],
+        inUse: String(treeParameters.screenView || '')
+    };
+    const shown = JSON.stringify(tree2dViews);
+    if (shown !== tree2dViewsShown) {
+        tree2dViewsShown = shown;
+        renderTree2dViews();
+    }
+    // the zoom readout follows the preview while Tree Settings is open
+    if (!tree2dViewTimer) {
+        tree2dViewTimer = window.setInterval(() => {
+            const readout = document.getElementById('tree2d-viewReadout');
+            const editor = tree2dViewEditor();
+            if (readout && editor) readout.textContent = describeTree2dView(editor.get());
+        }, 400);
+    }
+}
+
+function tree2dEditorOrSay(what) {
+    const editor = tree2dViewEditor();
+    if (!editor) showNotification(`The 2D preview is still loading: ${what} once it shows the tree.`, 'info');
+    return editor;
+}
+
+function zoomTree2dView(factor) {
+    tree2dEditorOrSay('zoom')?.zoomBy(factor);
+}
+
+function standardTree2dView() {
+    tree2dEditorOrSay('try again')?.standard();
+}
+
+async function putTree2dViews(changes, message) {
+    try {
+        const response = await fetch('/api/admin/parameters/treeParameters', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(changes)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.success) throw new Error(data.error || 'The views could not be saved.');
+        useTree2dViews(data.parameters?.treeParameters);
+        if (typeof treeAdjReadSaved === 'function') treeAdjReadSaved(); // the preview and the Save bar see the change
+        if (message) showNotification(message, 'success');
+    } catch (error) {
+        showNotification(error.message || 'The views could not be saved.', 'error');
+    }
+}
+
+async function saveTree2dSnapshot() {
+    const editor = tree2dEditorOrSay('frame the view and save it');
+    if (!editor) return;
+    if (tree2dViews.saved.length >= 12) { showNotification('Up to 12 views can be saved: delete one first.', 'error'); return; }
+    const view = editor.get();
+    const nameField = document.getElementById('tree2d-viewName');
+    const name = (nameField?.value || '').trim() || `View ${tree2dViews.saved.length + 1}`;
+    const snapshot = {
+        id: `view-${Date.now().toString(36)}`, name,
+        zoom: Math.round(Number(view.zoom) * 1000) / 1000,
+        x: Math.round(Number(view.x) * 10000) / 10000,
+        y: Math.round(Number(view.y) * 10000) / 10000,
+        savedAt: new Date().toISOString()
+    };
+    await putTree2dViews({ savedViews: [...tree2dViews.saved, snapshot] }, `"${name}" saved. Choose "Use on 2D screen" to show it on the screens.`);
+    if (nameField) nameField.value = '';
+}
+
+function useTree2dView(id) {
+    const view = tree2dViews.saved.find(item => item.id === id);
+    putTree2dViews({ screenView: id }, id ? `The 2D screens now show "${view?.name || 'the view'}".` : 'The 2D screens now show the standard view.');
+}
+
+function loadTree2dView(id) {
+    const view = tree2dViews.saved.find(item => item.id === id);
+    if (!view) return;
+    tree2dEditorOrSay('press "Load in preview" again')?.set(view);
+}
+
+function deleteTree2dView(id) {
+    const view = tree2dViews.saved.find(item => item.id === id);
+    if (!view || !window.confirm(`Delete the view "${view.name}"?${tree2dViews.inUse === id ? ' The 2D screens go back to the standard view.' : ''}`)) return;
+    putTree2dViews({ savedViews: tree2dViews.saved.filter(item => item.id !== id), ...(tree2dViews.inUse === id ? { screenView: '' } : {}) }, `"${view.name}" deleted.`);
+}
+
+function renderTree2dViews() {
+    const list = document.getElementById('tree2d-viewList');
+    if (!list) return;
+    list.replaceChildren();
+    if (!tree2dViews.saved.length) {
+        const empty = document.createElement('li');
+        empty.className = 'view3d-empty';
+        empty.textContent = 'No views saved yet: the 2D screens show the standard view.';
+        list.appendChild(empty);
+        return;
+    }
+    for (const view of tree2dViews.saved) {
+        const inUse = tree2dViews.inUse === view.id;
+        const item = document.createElement('li');
+        item.className = `view3d-item${inUse ? ' view3d-in-use' : ''}`;
+        const head = document.createElement('div');
+        head.className = 'view3d-item-head';
+        const name = document.createElement('strong');
+        name.textContent = view.name;
+        head.appendChild(name);
+        if (inUse) {
+            const badge = document.createElement('span');
+            badge.className = 'view3d-badge';
+            badge.textContent = 'On the 2D screens';
+            head.appendChild(badge);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'view3d-meta';
+        meta.textContent = describeTree2dView(view);
+        const actions = document.createElement('div');
+        actions.className = 'view3d-actions';
+        const buttons = [
+            ['Use on 2D screen', () => useTree2dView(view.id), inUse],
+            ['Load in preview', () => loadTree2dView(view.id), false],
+            ['Delete', () => deleteTree2dView(view.id), false]
+        ];
+        for (const [label, action, disabled] of buttons) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `turn-preset${label === 'Delete' ? ' view3d-delete' : ''}`;
+            button.textContent = label;
+            button.disabled = disabled;
+            button.addEventListener('click', action);
+            actions.appendChild(button);
+        }
+        item.append(head, meta, actions);
+        list.appendChild(item);
+    }
+}

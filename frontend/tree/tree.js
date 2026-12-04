@@ -127,6 +127,8 @@ const DESIGN_ASPECT = 16 / 9;     // the designed part of a picture captured fro
 const CAPTURED_TREE_SPAN = 0.4;   // the full-grown tree's width in a captured picture (stage 4's canopy: 1458 of 3840)
 const EDGE_COLOUR_COLUMNS = 12;   // colours taken across a captured picture's top and bottom to fill the room above and below it
 const BAND_OVERLAP = 20;          // px each filled band reaches past the screen's edge (tree.css)
+const VIEW_ZOOM_MAX = 4;          // the 2D View & Zoom's closest view (backend/features/parameters/tree2dView.js)
+const STANDARD_VIEW = Object.freeze({ zoom: 1, x: 0, y: 0 });
 const PICTURE_FADE = 0.06;        // the share of the picture's height that fades into the band at its top and bottom (tree.css)
 const PAINTED_TREE_WIDTH = 2200;  // the painted tree's width on the design screen (it was fixed in tree.css)
 
@@ -169,6 +171,8 @@ class TreeManager {
         this.treeSubtitle = document.getElementById('treeSubtitle');
         this.yearReviewToggle = document.getElementById('yearReviewToggle');
         this.isDemoPage = /^\/tree-demo\/?$/i.test(window.location.pathname);
+        this.view = { ...STANDARD_VIEW }; // the admin's 2D View & Zoom (applyScreenView)
+        if (new URLSearchParams(window.location.search).get('draft') === '1') this.enableViewEditor();
         this.mountDemoControls();
         this.treeDemoControls = document.getElementById('treeDemoControls');
         this.demoLandingButton = document.getElementById('demoLandingButton');
@@ -554,6 +558,7 @@ class TreeManager {
             this.treeStage = this.normalizeTreeStage(tree.treeStage);
             this.treeStyle = ['natural', 'digital'].includes(tree.treeStyle) ? tree.treeStyle : 'painted';
             this.screenSize = tree.screenSize || null; // the admin's screen shape (2D Tree Display)
+            this.applyScreenView(tree); // the admin's 2D View & Zoom
             this.applyScreenShape();
             this.showTitleBox = tree.showTitleBox !== false;
             this.activeCampaign = campaign.enabled === true ? campaign : null;
@@ -709,7 +714,13 @@ class TreeManager {
         const height = box?.height || window.innerHeight || DESIGN_SCREEN.height;
         const scale = Math.min(width / DESIGN_SCREEN.width, height / DESIGN_SCREEN.height);
         const meta = this.treePictureMeta;
+        const screen = this.leavesContainer?.getBoundingClientRect();
+        const screenWidth = screen?.width || window.innerWidth || width;
+        const screenHeight = screen?.height || window.innerHeight || height;
+        // The admin's 2D View & Zoom (applyScreenView): 1 is the standard view, more is closer
+        const zoom = Math.min(VIEW_ZOOM_MAX, Math.max(1, Number(this.view?.zoom) || 1));
         let pictureWidth;
+        let pictureHeight;
         let grow = 1;
         if (meta?.width && meta?.height) {
             const designWidth = Math.min(meta.width, meta.height * DESIGN_ASPECT);
@@ -717,18 +728,15 @@ class TreeManager {
             // The picture covers the whole screen, whatever its size or the admin's shape, so no blurred band
             // is left above, below or beside it: it is enlarged (the leaves with it) until it does, as long as
             // the whole tree still fits across the screen (an upright screen keeps the blurred copy instead).
-            const screen = this.leavesContainer?.getBoundingClientRect();
-            const screenWidth = screen?.width || window.innerWidth || width;
-            const screenHeight = screen?.height || window.innerHeight || height;
             const coverWidth = Math.max(screenWidth, screenHeight * meta.width / meta.height);
             const widestTree = meta.width * CAPTURED_TREE_SPAN;
             const largest = Math.max(pictureWidth, screenWidth * 0.92 * meta.width / widestTree);
             const shownWidth = Math.max(pictureWidth, Math.min(coverWidth, largest));
-            grow = shownWidth / pictureWidth;
-            pictureWidth = shownWidth;
+            grow = (shownWidth / pictureWidth) * zoom;
+            pictureWidth = shownWidth * zoom;
             // Room left above and below (an upright or tall screen): filled with the colours of the picture's own
             // top and bottom, the sky and the water, which its edges fade into (tree.css, treeEdgeColours).
-            const pictureHeight = pictureWidth * meta.height / meta.width;
+            pictureHeight = pictureWidth * meta.height / meta.width;
             const band = (screenHeight - pictureHeight) / 2;
             const style = document.body.style;
             document.body.classList.toggle('tree-banded', band > 1);
@@ -741,14 +749,128 @@ class TreeManager {
                 style.setProperty('--tree-band-display', 'none');
             }
         } else {
-            pictureWidth = PAINTED_TREE_WIDTH * scale;
+            grow = zoom;
+            pictureWidth = PAINTED_TREE_WIDTH * scale * zoom;
+            const natural = this.treeImage?.naturalWidth ? this.treeImage.naturalHeight / this.treeImage.naturalWidth : 0.55;
+            pictureHeight = pictureWidth * natural;
             document.body.classList.remove('tree-banded');
         }
-        this.screenScale = Math.min(4, Math.max(0.3, scale * grow));
+        this.screenScale = Math.min(4 * VIEW_ZOOM_MAX, Math.max(0.3, scale * grow));
         [this.treeImage, this.treeImageLeaves].forEach(image => {
-            if (image) image.style.width = `${Math.round(pictureWidth)}px`;
+            if (!image) return;
+            image.style.width = `${Math.round(pictureWidth)}px`;
+            image.style.maxHeight = zoom > 1 ? 'none' : ''; // a closer view is taller than the screen, never squeezed
         });
-        document.body.style.setProperty('--tree-screen-scale', this.screenScale.toFixed(4));
+        // the title box, Year Review and the other items on the screen keep their size in a closer view
+        const pageScale = Math.min(4, Math.max(0.3, (scale * grow) / zoom));
+        document.body.style.setProperty('--tree-screen-scale', pageScale.toFixed(4));
+        this.placeView(pictureWidth, pictureHeight, screenWidth, screenHeight);
+    }
+
+    // Moves the tree's pictures and its leaves together by the view's x and y (a share of the picture's width and
+    // height), as far as the picture still covers the screen: a view saved on a wider screen is kept in range.
+    placeView(pictureWidth, pictureHeight, screenWidth, screenHeight) {
+        this.viewLimits = {
+            x: pictureWidth > 0 ? Math.max(0, (pictureWidth - screenWidth) / 2) / pictureWidth : 0,
+            y: pictureHeight > 0 ? Math.max(0, (pictureHeight - screenHeight) / 2) / pictureHeight : 0
+        };
+        const share = (value, limit) => Math.min(limit, Math.max(-limit, Number(value) || 0));
+        const x = -share(this.view?.x, this.viewLimits.x) * pictureWidth;
+        const y = -share(this.view?.y, this.viewLimits.y) * pictureHeight;
+        this.pictureSize = { width: pictureWidth, height: pictureHeight };
+        this.viewOffset = { x, y };
+        const style = document.body.style;
+        style.setProperty('--tree-view-x', `${Math.round(x)}px`);
+        style.setProperty('--tree-view-y', `${Math.round(y)}px`);
+        document.body.classList.toggle('tree-view-moved', Math.round(x) !== 0 || Math.round(y) !== 0);
+    }
+
+    // The admin's 2D View & Zoom (Tree Settings > 2D tree > View & zoom; treeParameters.savedViews and screenView,
+    // checked by backend/features/parameters/tree2dView.js): the 2D screens show the chosen snapshot, or the standard
+    // view. Only a change of the chosen view moves the tree, so the view the admin is framing in the preview stays.
+    applyScreenView(tree) {
+        const views = Array.isArray(tree?.savedViews) ? tree.savedViews : [];
+        const chosen = views.find(view => view && view.id === tree?.screenView) || null;
+        const view = chosen ? { zoom: Number(chosen.zoom) || 1, x: Number(chosen.x) || 0, y: Number(chosen.y) || 0 } : { ...STANDARD_VIEW };
+        const key = JSON.stringify(view);
+        if (key === this.screenViewKey) return;
+        this.screenViewKey = key;
+        this.view = view;
+    }
+
+    // In the admin's preview (?draft=1) the admin page frames the view (admin/js/tree.js, 2D View & Zoom) through
+    // window.esgTree2dView, and the tree can be dragged to move it and zoomed with the mouse wheel.
+    enableViewEditor() {
+        if (this.viewEditorReady) return;
+        this.viewEditorReady = true;
+        document.body.classList.add('tree-view-editor');
+        let relayout = null;
+        const applyView = (zoomChanged) => {
+            if (!zoomChanged) {
+                if (this.pictureSize) this.placeView(this.pictureSize.width, this.pictureSize.height,
+                    this.leavesContainer?.clientWidth || window.innerWidth, this.leavesContainer?.clientHeight || window.innerHeight);
+                return;
+            }
+            this.layoutTreePictures();
+            window.clearTimeout(relayout); // the leaves are placed again once the zoom stops changing
+            relayout = window.setTimeout(() => this.refreshTree(), 250);
+        };
+        const keep = (value, limit) => Math.min(limit, Math.max(-limit, value));
+        window.esgTree2dView = {
+            get: () => ({ ...this.view }),
+            set: (view) => {
+                const zoom = Math.min(VIEW_ZOOM_MAX, Math.max(1, Number(view?.zoom) || 1));
+                const zoomChanged = zoom !== this.view.zoom;
+                this.view = { zoom, x: Number(view?.x) || 0, y: Number(view?.y) || 0 };
+                applyView(zoomChanged);
+            },
+            zoomBy: (factor) => window.esgTree2dView.set({ ...this.view, zoom: this.view.zoom * (Number(factor) || 1) }),
+            standard: () => window.esgTree2dView.set(STANDARD_VIEW)
+        };
+        const stage = document.getElementById('treeContainer') || document.body;
+        stage.addEventListener('wheel', (event) => {
+            event.preventDefault();
+            window.esgTree2dView.zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1);
+        }, { passive: false });
+        // A drag can start anywhere on the tree, a leaf too (they cover much of a close view); a leaf only opens
+        // when it is clicked without moving.
+        let drag = null;
+        let dragged = false;
+        stage.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || event.target.closest('button, a, input, select, textarea, .year-review-book')) return;
+            drag = { x: event.clientX, y: event.clientY, view: { ...this.view }, moved: false };
+            dragged = false;
+        });
+        stage.addEventListener('dragstart', (event) => event.preventDefault()); // not the browser's own picture drag
+        stage.addEventListener('click', (event) => {
+            if (!dragged) return;
+            dragged = false;
+            event.stopPropagation();
+            event.preventDefault();
+        }, true);
+        stage.addEventListener('pointermove', (event) => {
+            if (!drag || !this.pictureSize) return;
+            if (!drag.moved) {
+                if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+                drag.moved = true;
+                document.body.classList.add('tree-view-dragging');
+                stage.setPointerCapture?.(event.pointerId);
+            }
+            const limits = this.viewLimits || { x: 0, y: 0 };
+            this.view = {
+                ...this.view,
+                x: keep(drag.view.x - (event.clientX - drag.x) / this.pictureSize.width, limits.x),
+                y: keep(drag.view.y - (event.clientY - drag.y) / this.pictureSize.height, limits.y)
+            };
+            applyView(false);
+        });
+        const stop = () => {
+            dragged = Boolean(drag?.moved);
+            drag = null;
+            document.body.classList.remove('tree-view-dragging');
+        };
+        stage.addEventListener('pointerup', stop);
+        stage.addEventListener('pointercancel', stop);
     }
 
     // The colours across a captured picture's top and bottom edges (its sky and its water), each as a left-to-right
@@ -2353,8 +2475,9 @@ class TreeManager {
         const halfSizeAt = (scale) => ((leafSize * scale) / 2) + 16;
         // Exactly the bottom middle when it waits there; a little to either side when it flies at once.
         const startJitter = (random() - 0.5) * 0.2;
-        const startCenterX = width * (0.5 + (hold > 0 ? 0 : startJitter));
-        let startCenterY = height - halfSizeAt(startScale) - (height * 0.04);
+        // (the leaves move with the admin's 2D View & Zoom: the bottom middle is the screen's, not the moved tree's)
+        const startCenterX = width * (0.5 + (hold > 0 ? 0 : startJitter)) - (this.viewOffset?.x || 0);
+        let startCenterY = height - halfSizeAt(startScale) - (height * 0.04) - (this.viewOffset?.y || 0);
         // With the title box at the bottom of the screen, the new leaf shows just above it, not under it.
         const keepOut = this.getTitleKeepOut();
         const startHalf = halfSizeAt(startScale);

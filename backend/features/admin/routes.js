@@ -299,6 +299,7 @@ const { normalizeTree3dParameters, mergeTree3dParameters, MUSIC_TRACK_FOLDER: TR
 const { normalizeTreeStageMode, normalizeLeafThresholds } = require('../parameters/treeStage');
 const { TREE_STYLES, saveTreeCapture } = require('../parameters/tree2dStyle');
 const { normalizeScreenSize } = require('../parameters/screenSize');
+const { normalizeTree2dViews, normalizeTree2dScreenView } = require('../parameters/tree2dView');
 const dataRetentionCleanup = require('../archive/retention');
 const feedbackAnalysisCacheStore = require('../analysis/cacheStore');
 // <Jun Kai start>
@@ -7193,17 +7194,20 @@ function isWallDisplayPosition(position) {
 router.put('/parameters/treeParameters', auth.requireAdmin, (req, res) => {
     try {
         console.debug('🌳 Saving tree parameters');
-        const { treeStage, treeStageMode, showTitleBox, leafDisplayScale, vipLeafDisplayScale, leafThresholds, treeTitleBox, treeDisplayMode, leafFallThreshold, leafShowcaseSeconds, treeStyle, screenSize, allowSameNameLeaves } = req.body;
+        const { treeStage, treeStageMode, showTitleBox, leafDisplayScale, vipLeafDisplayScale, leafThresholds, treeTitleBox, treeDisplayMode, leafFallThreshold, leafShowcaseSeconds, treeStyle, screenSize, allowSameNameLeaves, savedViews, screenView } = req.body;
         if (treeTitleBox?.customPosition !== undefined && !isWallDisplayPosition(treeTitleBox.customPosition)) {
             return res.status(400).json({ success: false, error: 'Title coordinates must be percentages between 8 and 92.' });
         }
         const normalizedDisplayMode = treeDisplayMode === undefined
             ? undefined
             : normalizeTreeDisplayMode({ treeDisplayMode }).treeDisplayMode;
-        let normalizedTreeStyle, normalizedScreenSize;
+        let normalizedTreeStyle, normalizedScreenSize, normalizedViews, normalizedScreenView;
         try {
             normalizedTreeStyle = treeStyle === undefined ? undefined : normalizeTreeDisplayMode({ treeStyle }).treeStyle;
             normalizedScreenSize = screenSize === undefined ? undefined : normalizeScreenSize(screenSize);
+            // The 2D tree's View & Zoom snapshots and the one its screens show (features/parameters/tree2dView.js)
+            normalizedViews = savedViews === undefined ? undefined : normalizeTree2dViews(savedViews);
+            normalizedScreenView = screenView === undefined ? undefined : normalizeTree2dScreenView(screenView);
         } catch (error) {
             return res.status(400).json({ success: false, error: error.message });
         }
@@ -7253,6 +7257,15 @@ router.put('/parameters/treeParameters', auth.requireAdmin, (req, res) => {
         if (normalizedTreeStyle !== undefined) config.treeParameters.treeStyle = normalizedTreeStyle;
         // The 2D tree's screen shape: Auto, a preset or a custom width and height.
         if (normalizedScreenSize !== undefined) config.treeParameters.screenSize = normalizedScreenSize;
+        // The 2D tree's View & Zoom: the saved views, and the one the 2D screens show ('' for the standard view;
+        // a view deleted while in use goes back to the standard view).
+        if (normalizedViews !== undefined) config.treeParameters.savedViews = normalizedViews;
+        if (normalizedScreenView !== undefined) config.treeParameters.screenView = normalizedScreenView;
+        const views = Array.isArray(config.treeParameters.savedViews) ? config.treeParameters.savedViews : [];
+        if (config.treeParameters.screenView && !views.some(view => view.id === config.treeParameters.screenView)) {
+            if (normalizedScreenView) return res.status(400).json({ success: false, error: 'The view in use must be a saved view' });
+            config.treeParameters.screenView = '';
+        }
 
         // Handle treeTitleBox – merge with existing, but DO NOT override with root showTitleBox
         if (treeTitleBox) {

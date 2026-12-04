@@ -1016,6 +1016,40 @@
 
                         <br>
                         
+                        <!-- 2D View & Zoom: the 2D tree in the preview on the right (frontend/tree/tree.js enableViewEditor) is
+                             zoomed and moved, saved as snapshots (treeParameters.savedViews) and chosen for the 2D screens
+                             (screenView; backend/features/parameters/tree2dView.js, admin/js/tree.js). -->
+                        <div class="tree-adjustment-section" data-treeadj-fold="view2d">
+                            <div class="section-header">
+                                <h3>2D View &amp; Zoom</h3>
+                            </div>
+                            <div id="treeadj-body-view2d" class="section-body">
+                                <p style="font-size:12px; color:#666; margin:0 0 12px;">Frame the 2D tree the way the screen should show it: in the preview, zoom in or out with the mouse wheel (or the buttons) and drag to move the view. Save it as a snapshot, then choose which snapshot the 2D screens show. The screens move to it within about 5 seconds.</p>
+                                <div class="view3d-layout">
+                                    <div class="view3d-stage">
+                                        <div class="view3d-tools">
+                                            <button type="button" class="turn-preset" onclick="zoomTree2dView(1.15)" title="Zoom in">＋ Zoom in</button>
+                                            <button type="button" class="turn-preset" onclick="zoomTree2dView(1 / 1.15)" title="Zoom out">－ Zoom out</button>
+                                            <button type="button" class="turn-preset" onclick="standardTree2dView()">Standard view</button>
+                                            <span id="tree2d-viewReadout" class="view3d-readout">Zoom 100%</span>
+                                        </div>
+                                    </div>
+                                    <div class="view3d-snapshots">
+                                        <label for="tree2d-viewName" style="display:block; font-weight:600; color:#334155; margin-bottom:4px;">Save this view</label>
+                                        <div style="display:flex; gap:8px;">
+                                            <input type="text" id="tree2d-viewName" maxlength="60" placeholder="e.g. Close up on the canopy" style="flex:1; padding:6px 8px; border:1px solid #d1d5db; border-radius:6px;">
+                                            <button type="button" class="btn-primary" onclick="saveTree2dSnapshot()">Save snapshot</button>
+                                        </div>
+                                        <span style="display:block; font-weight:600; color:#334155; margin:14px 0 6px;">Saved views</span>
+                                        <ul id="tree2d-viewList" class="view3d-list"></ul>
+                                        <button type="button" class="turn-preset" style="margin-top:8px;" onclick="useTree2dView('')">Use the standard view on the 2D screens</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <br>
+
                         <div class="tree-adjustment-section" data-treeadj-fold="background">
                             <div class="section-header">
                                 <h3>Tree Background</h3>
