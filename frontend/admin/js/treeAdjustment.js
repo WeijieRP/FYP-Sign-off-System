@@ -861,11 +861,32 @@ function treeAdjShowState() {
     }
 }
 
+// The preview has the shape of the screen size chosen for the tree it shows (2D Tree Display or 3D Scene Controls >
+// Screen size), saved or not, so changing it shows how the tree fills that screen; Auto shows a 16:9 screen.
+function treeAdjPreviewRatio() {
+    const shape = treeAdjScreenSize(treeAdjMode() === '3d' ? 'tree3d' : 'param');
+    const ratio = shape && shape.width > 0 && shape.height > 0 ? shape.width / shape.height : TREEADJ_FRAME_WIDTH / TREEADJ_FRAME_HEIGHT;
+    return Math.min(10, Math.max(0.1, ratio));
+}
+
 function treeAdjFit() {
     const screen = treeAdjEl('treeadj-screen');
     if (!screen) return;
+    const ratio = treeAdjPreviewRatio();
+    if (screen.dataset.ratio !== ratio.toFixed(4)) {
+        screen.dataset.ratio = ratio.toFixed(4);
+        screen.style.aspectRatio = String(ratio);
+        // an upright screen would make the card very tall: it is drawn narrower instead, centred
+        screen.style.width = ratio < 1 ? `min(100%, calc(70vh * ${ratio}))` : '';
+        screen.style.marginInline = ratio < 1 ? 'auto' : '';
+    }
+    const frameHeight = Math.round(TREEADJ_FRAME_WIDTH / ratio);
     const scale = screen.clientWidth / TREEADJ_FRAME_WIDTH;
-    screen.querySelectorAll('.treeadj-frame, .view3d-frame').forEach((frame) => { frame.style.transform = `scale(${scale})`; });
+    screen.querySelectorAll('.treeadj-frame, .view3d-frame').forEach((frame) => {
+        frame.style.width = `${TREEADJ_FRAME_WIDTH}px`;
+        frame.style.height = `${frameHeight}px`;
+        frame.style.transform = `scale(${scale})`;
+    });
 }
 
 function treeAdjFrames() {
@@ -1021,6 +1042,7 @@ function treeAdjTick() {
     if (!treeAdjEl('tree-adjustment-page')?.classList.contains('active')) return;
     const screen = treeAdjEl('treeadj-screen');
     if (screen && screen.dataset.kind !== treeAdjMode()) treeAdjShowPreview();
+    treeAdjFit(); // the screen size may have changed
     treeAdjSendDraft();
     treeAdjShowState();
 }
