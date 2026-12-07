@@ -1881,7 +1881,9 @@ class TreeManager {
         const overflowCount = Math.max(0, visitors.length - threshold);
         let clearedOverflow = this.getClearedLeafOverflow(threshold);
 
-        // A fresh browser starts from the current live tree instead of replaying historical falls.
+        // Every page load starts from the tree as it is now: the leaves over Maximum Visible Leaves are gone
+        // before the page shows, so nobody sees old leaves fall when the page opens or reloads. A leaf falls
+        // only while the page is open, when a new leaf joins the tree (or the admin lowers the maximum).
         if (clearedOverflow === null) {
             clearedOverflow = overflowCount;
             this.setClearedLeafOverflow(threshold, clearedOverflow);
@@ -1948,35 +1950,21 @@ class TreeManager {
         return `rp-tree-cleared-overflow:${this.selectedYear}:${threshold}`;
     }
 
+    // How many of the oldest leaves have already fallen, for this page only. It used to be kept in the browser
+    // (localStorage), so a page opened again replayed the fall of every leaf that went over the maximum while
+    // it was closed; now each page load starts from the tree as it is (getLeafCycleState).
     getClearedLeafOverflow(threshold) {
         const key = this.getClearedLeafOverflowKey(threshold);
         if (this.clearedLeafOverflowByKey.has(key)) {
             return this.clearedLeafOverflowByKey.get(key);
         }
-
-        try {
-            const storedValue = localStorage.getItem(key);
-            if (storedValue === null) return null;
-
-            const value = Number(storedValue);
-            if (!Number.isInteger(value) || value < 0) return null;
-            this.clearedLeafOverflowByKey.set(key, value);
-            return value;
-        } catch (error) {
-            return null;
-        }
+        try { localStorage.removeItem(key); } catch { /* nothing kept */ } // tidy away what older versions kept
+        return null;
     }
 
     setClearedLeafOverflow(threshold, overflowCount) {
         const key = this.getClearedLeafOverflowKey(threshold);
-        const value = Math.max(0, Number(overflowCount) || 0);
-        this.clearedLeafOverflowByKey.set(key, value);
-
-        try {
-            localStorage.setItem(key, String(value));
-        } catch (error) {
-            console.warn('Leaf queue state could not be saved:', error);
-        }
+        this.clearedLeafOverflowByKey.set(key, Math.max(0, Number(overflowCount) || 0));
     }
 
     calculateOvalArea(treeRect, containerRect) {
