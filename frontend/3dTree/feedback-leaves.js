@@ -58,6 +58,7 @@ const MODEL_SIZE = 0.1;          // the leaf model is 10 cm across
 const BASE_SIZE = 1.8;           // metres across at scale 1, so a leaf and the name on it read from across the room
 const LEAF_INSET = 0.4;          // a leaf sits this many of its sizes in from the canopy's outside (canopy-surface.js)
 const POLL_MS = 5000;            // as the 2D tree's live refresh
+const SETTINGS_WAIT_MS = 10000; // the leaves wait this long at most for the admin's settings (settingsReady)
 const RECENT_LANDING_MS = 2 * 60 * 1000; // on opening, leaves this recent fly in (2D: recentLandingWindowMs)
 const GLOW_MS = 60 * 1000;       // a new visitor's leaf glows for a minute (2D: leafGlowDurationMs)
 const GLOW_FADE_MS = 900;
@@ -649,6 +650,9 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
   const fallQueue = [];
   let initialised = false;
   let settings = { ...DEFAULTS };
+  // No leaf is placed before the admin's settings are here (onTree3dSettings), above all Maximum Visible
+  // Leaves: placed with the default maximum, the leaves over the admin's would fall as the page opened.
+  let settingsReady = false;
   let model = null;                // { geometry, texture }
   let anchors = [];
   let canopyBox = null;            // the canopy's extent, for the admin's leaf area
@@ -679,6 +683,8 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
     ({ anchors, surface } = canopyAnchors(tree, true, undefined, spotInset()));
     canopyBox = anchors.length ? new T.Box3().setFromPoints(anchors.map(anchor => anchor.position)) : null;
     refresh();
+    // settings that cannot be read: the leaves show with the defaults rather than never
+    window.setTimeout(() => { if (!settingsReady) { settingsReady = true; refresh(); } }, SETTINGS_WAIT_MS);
     // A new feedback shows at once: the server tells the page the moment the tree's data changes, and on
     // reconnecting (live-updates.js). The timed check (the admin's Leaf Refresh Interval, 5 seconds by default)
     // is then only a safety net, every LIVE_FALLBACK_MS; without the live connection it runs as set.
@@ -712,6 +718,8 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
   }
 
   onTree3dSettings(next => {
+    const first = !settingsReady;
+    settingsReady = true;
     const before = JSON.stringify(settings.tree2d);
     const placing = s => [s.leafScale, s.vipLeafScale, s.leafAreaWidth, s.leafAreaHeight, s.leafAreaOffset].join('|');
     const sizeBefore = placing(settings);
@@ -729,6 +737,7 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
       }
     }
     if (!model) return;
+    if (first) { refresh(); return; } // the leaves are placed now, for the first time, with these settings
     if (placing(settings) !== sizeBefore) {
       // A new leaf size or leaf area: place the leaves again for it, so they fit and do not overlap.
       for (const leaf of leaves.values()) removeLeaf(leaf);
@@ -798,7 +807,7 @@ export function addFeedbackLeaves({ scene, tree, clock, camera, renderer, glow =
   }
 
   async function refresh() {
-    if (!model) return;
+    if (!model || !settingsReady) return;
     const id = ++requestId;
     let visitors;
     try {
