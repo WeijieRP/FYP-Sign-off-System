@@ -3249,7 +3249,9 @@ let treeLiveConnected = false;
 
 function connectTreeLiveUpdates() {
     if (typeof EventSource !== 'function' || /^\/tree-demo\/?$/i.test(window.location.pathname)) return;
-    const source = new EventSource('/api/tree/events');
+    // one connection shared by every tree page in this browser (live-connection.js, live-worker.js)
+    const source = typeof window.openTreeLiveEvents === 'function' ? window.openTreeLiveEvents() : new EventSource('/api/tree/events');
+    if (!source) return;
     const onChange = () => {
         if (!treeManager || treeManager.isReviewMode || treeManager.demoPlaybackActive) return;
         refreshTreeFromServer();

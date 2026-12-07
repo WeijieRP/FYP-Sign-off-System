@@ -24,7 +24,9 @@ function emit(type) {
 
 function connect() {
   if (source || capturing || typeof EventSource !== 'function') return;
-  source = new EventSource('/api/tree/events');
+  // one connection shared by every tree page in this browser (frontend/tree/live-connection.js, live-worker.js)
+  source = typeof window.openTreeLiveEvents === 'function' ? window.openTreeLiveEvents() : new EventSource('/api/tree/events');
+  if (!source) return;
   source.addEventListener('ready', () => { connected = true; emit('ready'); });
   source.addEventListener('tree', () => emit('tree'));
   source.addEventListener('settings', () => emit('settings'));
