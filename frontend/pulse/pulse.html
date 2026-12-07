@@ -15,6 +15,12 @@
   FIND COMMAND
      rg -n "XY CHANGE SUMMARY|DONE BY XY" frontend backend
 -->
+<!--
+  Redesign (Role 2, Wei Jie): the same live data, a new layout and look (pulse.css). On a wall or a landscape
+  screen the whole board fits the screen and nothing is cut off: a long pledge is shown whole, one at a time,
+  and a panel's text is made smaller rather than hidden (pulse.js fitPanels). On a narrow or upright screen it
+  becomes an ordinary page that scrolls.
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -25,105 +31,113 @@
     <script src="/pulse/pulse.js" defer></script>
 </head>
 <body>
-    <main class="pulse-shell">
-        <header class="pulse-header">
+    <main class="pulse" id="pulse">
+        <header class="p-head">
             <div>
-                <p class="eyebrow">Live School Pulse</p>
+                <p class="p-eyebrow"><span class="live-dot" aria-hidden="true"></span>Live School Pulse</p>
                 <h1>RP Xperience Centre Impact</h1>
             </div>
-            <div class="clock-panel">
-                <span id="pulse-time">--:--</span>
-                <span id="pulse-date">Loading</span>
+            <div class="p-clock" aria-live="off">
+                <span id="pulse-time" class="p-time">--:--</span>
+                <span id="pulse-date" class="p-date">Loading</span>
             </div>
         </header>
 
-        <section class="metrics-grid" aria-label="Live pledge metrics">
-            <article class="metric-tile">
-                <span class="metric-label">Pledges Today</span>
-                <strong id="pledges-today">0</strong>
-                <span class="metric-note">New commitments since midnight</span>
+        <section class="p-kpis" aria-label="Live pledge numbers">
+            <article class="kpi kpi-e">
+                <span class="kpi-label">Pledges today</span>
+                <strong class="kpi-value" id="pledges-today">0</strong>
+                <span class="kpi-note">New commitments since midnight</span>
             </article>
-            <article class="metric-tile">
-                <span class="metric-label">This Month</span>
-                <strong id="pledges-month">0</strong>
-                <span class="metric-note">Campaign pledges collected</span>
+            <article class="kpi kpi-s">
+                <span class="kpi-label">This month</span>
+                <strong class="kpi-value" id="pledges-month">0</strong>
+                <span class="kpi-note">Pledges made this month</span>
             </article>
-            <article class="metric-tile">
-                <span class="metric-label">Digital Leaves</span>
-                <strong id="tree-leaves">0</strong>
-                <span class="metric-note">Visitors on the growing tree</span>
+            <article class="kpi kpi-g">
+                <span class="kpi-label">Digital leaves</span>
+                <strong class="kpi-value" id="tree-leaves">0</strong>
+                <span class="kpi-note">Visitors on the growing tree</span>
             </article>
-            <article class="metric-tile">
-                <span class="metric-label">All-Time Pledges</span>
-                <strong id="total-pledges">0</strong>
+            <article class="kpi kpi-e">
+                <span class="kpi-label">All-time pledges</span>
+                <strong class="kpi-value" id="total-pledges">0</strong>
                 <!-- <Jun Kai start> -->
-                <span class="metric-note">Every pledge made, archived ones included</span>
+                <span class="kpi-note">Every pledge made, archived ones included</span>
                 <!-- <Jun Kai end> -->
             </article>
         </section>
 
-        <section class="pulse-layout">
-            <section class="tree-panel" aria-label="Growing digital tree preview">
-                <div class="panel-heading">
-                    <div>
-                        <p class="eyebrow">Growing Digital Tree</p>
-                        <h2>Every pledge adds momentum</h2>
-                    </div>
-                    <span id="last-updated" class="last-updated">Updating...</span>
+        <section class="card p-tree" aria-label="Growing digital tree">
+            <div class="card-head">
+                <div>
+                    <p class="card-eyebrow">Growing digital tree</p>
+                    <h2>Every pledge adds a leaf</h2>
                 </div>
-                <div class="tree-stage" id="pulse-tree">
-                    <img class="tree-base" src="/assets/Tree/stage4.png" alt="Digital tree">
+                <span id="last-updated" class="p-updated">Updating…</span>
+            </div>
+            <div class="tree-stage" id="pulse-tree">
+                <div class="tree-frame" id="tree-frame">
+                    <img class="tree-base" src="/assets/Tree/stage4.png" alt="The digital tree">
                     <div id="pulse-leaves" class="pulse-leaves"></div>
                 </div>
-            </section>
-
-            <aside class="side-stack">
-                <section class="progress-panel">
-                    <div class="panel-heading">
-                        <div>
-                            <p class="eyebrow">Current Campaign</p>
-                            <h2 id="campaign-title">Monthly pledge goal</h2>
-                        </div>
-                        <strong id="campaign-percent">0%</strong>
-                    </div>
-                    <div class="progress-track">
-                        <div id="campaign-bar" class="progress-bar"></div>
-                    </div>
-                    <p id="campaign-copy" class="progress-copy">0 of 100 pledges reached</p>
-                </section>
-
-                <section class="badge-panel">
-                    <div class="panel-heading">
-                        <div>
-                            <p class="eyebrow">Top Badge Earners</p>
-                            <h2>Recognition board</h2>
-                        </div>
-                    </div>
-                    <div id="badge-earners" class="badge-list"></div>
-                </section>
-            </aside>
+            </div>
+            <p class="tree-legend">The newest leaves are named and glow; every leaf is a visitor, in their badge colour.</p>
         </section>
 
-        <section class="bottom-grid">
-            <section class="pledge-panel">
-                <div class="panel-heading">
-                    <div>
-                        <p class="eyebrow">Newest Anonymous Pledges</p>
-                        <h2>Fresh commitments</h2>
-                    </div>
+        <section class="card p-pledge fit" aria-label="Newest anonymous pledges">
+            <div class="card-head">
+                <div>
+                    <p class="card-eyebrow">Newest anonymous pledges</p>
+                    <h2>Fresh commitments</h2>
                 </div>
-                <div id="newest-pledges" class="pledge-feed"></div>
-            </section>
+            </div>
+            <figure class="pledge-feature" id="pledge-feature">
+                <blockquote id="pledge-text" class="pledge-text">Loading the newest pledges…</blockquote>
+                <figcaption id="pledge-meta" class="pledge-meta"></figcaption>
+            </figure>
+            <div class="pledge-dots" id="pledge-dots" aria-hidden="true"></div>
+        </section>
 
-            <section class="topic-panel">
-                <div class="panel-heading">
-                    <div>
-                        <p class="eyebrow">Badge Mix</p>
-                        <h2>What students care about</h2>
-                    </div>
+        <section class="card p-mix fit" aria-label="Badge mix">
+            <div class="card-head">
+                <div>
+                    <p class="card-eyebrow">Badge mix</p>
+                    <h2>What students care about</h2>
                 </div>
-                <div id="badge-breakdown" class="topic-bars"></div>
-            </section>
+            </div>
+            <div id="badge-breakdown" class="mix-list"></div>
+        </section>
+
+        <section class="card p-goal fit" aria-label="Campaign goal">
+            <div class="goal-ring" aria-hidden="true">
+                <svg viewBox="0 0 120 120">
+                    <defs>
+                        <linearGradient id="goalGradient" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#5BE3A0"></stop>
+                            <stop offset="100%" stop-color="#5AA9FF"></stop>
+                        </linearGradient>
+                    </defs>
+                    <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                    <circle class="ring-fill" id="campaign-ring" cx="60" cy="60" r="52"></circle>
+                </svg>
+                <strong id="campaign-percent" class="goal-percent">0%</strong>
+            </div>
+            <div class="goal-copy">
+                <p class="card-eyebrow">Current campaign</p>
+                <h2 id="campaign-title">Monthly pledge goal</h2>
+                <p id="campaign-copy" class="goal-text">0 of 100 pledges reached</p>
+            </div>
+        </section>
+
+        <section class="card p-board fit" aria-label="Recognition board">
+            <div class="card-head">
+                <div>
+                    <p class="card-eyebrow">Top badge earners</p>
+                    <h2>Recognition board</h2>
+                </div>
+            </div>
+            <ol id="badge-earners" class="board-list"></ol>
         </section>
     </main>
 </body>
