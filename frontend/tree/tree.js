@@ -2035,17 +2035,39 @@ class TreeManager {
             return null;
         }
 
+        // Read once for each picture and kept: the leaf area's transparency as a plain array (one byte a pixel).
+        // Every refresh used to draw the picture again (3840 x 1080 for a captured style) and then ask the
+        // canvas for single pixels, thousands of times while placing the leaves, each a slow read back.
+        const source = img.currentSrc || img.src;
+        if (this.maskCache?.source === source && this.maskCache.w === w && this.maskCache.h === h) return this.maskCache;
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
-
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(img, 0, 0);
-
-        return { canvas, ctx, w, h };
+        let pixels;
+        try {
+            pixels = ctx.getImageData(0, 0, w, h).data;
+        } catch (error) {
+            console.warn('The leaf area could not be read; leaves use the oval instead.', error);
+            return null;
+        }
+        const alpha = new Uint8Array(w * h);
+        for (let i = 0, j = 3; i < alpha.length; i++, j += 4) alpha[i] = pixels[j];
+        this.maskCache = { source, w, h, alpha };
+        return this.maskCache;
     }
 
-    maskPixelHasLeafSupport(ctx, x, y, w, h, leafSize, scaleX, scaleY) {
+    // The leaf area's transparency at a pixel of its picture (0 to 255; buildMaskCanvas)
+    maskAlphaAt(x, y) {
+        const mask = this.maskData;
+        if (!mask) return 0;
+        const px = Math.max(0, Math.min(mask.w - 1, Math.floor(x)));
+        const py = Math.max(0, Math.min(mask.h - 1, Math.floor(y)));
+        return mask.alpha[py * mask.w + px];
+    }
+
+    maskPixelHasLeafSupport(x, y, leafSize, scaleX, scaleY) {
         const radiusX = Math.max(8, leafSize * 0.18 * scaleX);
         const radiusY = Math.max(8, leafSize * 0.18 * scaleY);
         const samples = [
@@ -2059,11 +2081,7 @@ class TreeManager {
         let supportedSamples = 0;
 
         for (const [sampleX, sampleY] of samples) {
-            const px = Math.max(0, Math.min(w - 1, Math.floor(sampleX)));
-            const py = Math.max(0, Math.min(h - 1, Math.floor(sampleY)));
-            const alpha = ctx.getImageData(px, py, 1, 1).data[3];
-
-            if (alpha > 45) {
+            if (this.maskAlphaAt(sampleX, sampleY) > 45) {
                 supportedSamples += 1;
             }
         }
@@ -2076,7 +2094,7 @@ class TreeManager {
             return null;
         }
 
-        const { ctx, w, h } = this.maskData;
+        const { w, h } = this.maskData;
         const random = this.createSeededRandom(seed);
 
         const rect = this.treeImageLeaves.getBoundingClientRect();
@@ -2111,11 +2129,8 @@ class TreeManager {
             const nx = Math.floor(rx * scaleX);
             const ny = Math.floor(ry * scaleY);
 
-            const pixel = ctx.getImageData(nx, ny, 1, 1).data;
-            const alpha = pixel[3];
-
             // Alpha plus neighbour checks keep leaves anchored in the canopy, away from loose edges.
-            if (alpha > 55 && this.maskPixelHasLeafSupport(ctx, nx, ny, w, h, leafSize, scaleX, scaleY)) {
+            if (this.maskAlphaAt(nx, ny) > 55 && this.maskPixelHasLeafSupport(nx, ny, leafSize, scaleX, scaleY)) {
                 best = {
                     x: left + rx - leafSize / 2,
                     y: top + ry - leafSize / 2,
