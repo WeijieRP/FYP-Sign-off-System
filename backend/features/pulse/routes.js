@@ -16,6 +16,47 @@ const parametersConfigStore = require('../parameters/store');
 // <Jun Kai start>
 const deletedCounts = require('../archive/deletedCounts');
 // <Jun Kai end>
+const { isFeedbackFlagged } = require('../analysis/flagged');
+
+// ---------- What may appear on the public wall ----------
+// Pulse is shown on the public wall (the Pulse page and the tree's wall cards, frontend/tree/wall-cards.js), so
+// nothing goes on it that the tree or the Pledgeboard would keep back:
+//   - a feedback that is flagged (features/analysis/flagged.js, the same check the tree uses) never shows: not its
+//     pledge, not its leaf, not in the badge counts;
+//   - a pledge waiting for moderation or rejected by an admin (metadata.pledgeStatus 'pending' or 'rejected', as
+//     the admin dashboard counts them) never shows, nor counts towards the badges;
+//   - a visitor's real name shows only when they agreed to long-term storage (data_retention 'longterm' or
+//     'indefinite', as on the tree); otherwise "Anonymous visitor".
+// The feedback's written answers, so the flag check sees the same text as on the tree (tree/routes.js LEAF_QUERY).
+const ANSWER_TEXT_JOIN = `
+                LEFT JOIN (
+                    SELECT feedback_id, GROUP_CONCAT(answer_value SEPARATOR ' ') AS answer_values
+                    FROM feedback_answers
+                    WHERE answer_value IS NOT NULL
+                      AND TRIM(answer_value) != ''
+                    GROUP BY feedback_id
+                ) fa ON fa.feedback_id = f.id`;
+const NEWEST_PLEDGES = 8;          // pledges shown in "Fresh commitments"
+const NEWEST_PLEDGES_READ = 40;    // read a few more, so hidden ones still leave the newest 8 to show
+
+function canShowName(row) {
+    const retention = String(row?.data_retention || '').toLowerCase();
+    return retention === 'longterm' || retention === 'indefinite';
+}
+
+function isFlagged(row) {
+    return isFeedbackFlagged([row?.comment, row?.answer_values]);
+}
+
+function isPledgeApproved(row) {
+    const status = String(parseMetadata(row?.metadata).pledgeStatus || 'approved').toLowerCase();
+    return status === 'approved';
+}
+
+// a pledge (and the badge it earns) that may be shown and counted in public
+function isShownInPublic(row) {
+    return !isFlagged(row) && isPledgeApproved(row);
+}
 
 const CAMPAIGN_GOAL = Number(process.env.PULSE_CAMPAIGN_GOAL || 100);
 
@@ -90,11 +131,13 @@ function anonymizePledge(row, index) {
     };
 }
 
+// The recognition board. One entry per visitor (two visitors with the same name stay apart), named only when
+// their latest feedback agreed to long-term storage (canShowName), else "Anonymous visitor". The rows come
+// newest first, so the first row seen of a visitor is their latest.
 function buildBadgeEarners(rows) {
     const earners = new Map();
 
     rows.forEach((row) => {
-        const name = String(row.name || 'Anonymous Visitor').trim() || 'Anonymous Visitor';
         const metadata = parseMetadata(row.metadata);
         const badges = ['Feedback Contributor'];
         const topicBadge = topicToBadge(metadata.pledgeTopic, Boolean(row.comment && String(row.comment).trim()));
@@ -103,16 +146,18 @@ function buildBadgeEarners(rows) {
             badges.push(topicBadge);
         }
 
-        if (!earners.has(name)) {
-            earners.set(name, {
-                name,
+        const key = row.user_id ?? `name:${String(row.name || '').trim().toLowerCase()}`;
+        if (!earners.has(key)) {
+            const realName = String(row.name || '').trim();
+            earners.set(key, {
+                name: canShowName(row) && realName ? realName : 'Anonymous visitor',
                 badgeCount: 0,
                 latestBadge: badges[badges.length - 1],
                 lastSeen: row.created_at
             });
         }
 
-        const earner = earners.get(name);
+        const earner = earners.get(key);
         earner.badgeCount += badges.length;
 
         if (!earner.lastSeen || new Date(row.created_at) > new Date(earner.lastSeen)) {
@@ -195,19 +240,19 @@ router.get('/summary', async (req, res) => {
             }),
             // <Jun Kai end>
             queryAll(`
-                SELECT id, comment, metadata, created_at
-                FROM feedback
-                WHERE is_active = 1
-                  AND archive_status = 'not_archived'
-                  AND comment IS NOT NULL
-                  AND comment != ''
-                ORDER BY created_at DESC
-                LIMIT 8
+                SELECT f.id, f.comment, f.metadata, f.created_at, fa.answer_values
+                FROM feedback f${ANSWER_TEXT_JOIN}
+                WHERE f.is_active = 1
+                  AND f.archive_status = 'not_archived'
+                  AND f.comment IS NOT NULL
+                  AND f.comment != ''
+                ORDER BY f.created_at DESC
+                LIMIT ${NEWEST_PLEDGES_READ}
             `),
             queryAll(`
-                SELECT u.name, f.comment, f.metadata, f.created_at
+                SELECT f.user_id, u.name, f.comment, f.metadata, f.created_at, f.data_retention, fa.answer_values
                 FROM feedback f
-                JOIN users u ON f.user_id = u.id
+                JOIN users u ON f.user_id = u.id${ANSWER_TEXT_JOIN}
                 WHERE f.is_active = 1
                   AND f.archive_status = 'not_archived'
                 ORDER BY f.created_at DESC
@@ -221,15 +266,20 @@ router.get('/summary', async (req, res) => {
                     f.created_at,
                     f.comment,
                     f.data_retention,
-                    f.metadata
+                    f.metadata,
+                    fa.answer_values
                 FROM feedback f
-                JOIN users u ON f.user_id = u.id
+                JOIN users u ON f.user_id = u.id${ANSWER_TEXT_JOIN}
                 WHERE f.is_active = 1
                   AND f.archive_status = 'not_archived'
                 ORDER BY f.created_at DESC, f.id DESC
                 LIMIT 80
             `)
         ]);
+        // only what may be shown on the public wall (see "What may appear on the public wall" above)
+        const publicPledges = recentPledges.filter(isShownInPublic).slice(0, NEWEST_PLEDGES);
+        const publicBadgeRows = badgeRows.filter(isShownInPublic);
+        const publicTreeVisitors = treeVisitors.filter(row => !isFlagged(row));
 
         const pledgesThisMonth = Number(month.count || 0);
         const configuredGoal = Number(activeCampaign?.pulseGoal);
@@ -248,7 +298,7 @@ router.get('/summary', async (req, res) => {
                 totalPledges: Number(total.count || 0),
                 campaignGoal: goal,
                 progressPercent,
-                treeLeaves: treeVisitors.length
+                treeLeaves: publicTreeVisitors.length
             },
             activeCampaign: activeCampaign ? {
                 title: activeCampaign.title || 'Current RP Xperience Centre Campaign',
@@ -256,20 +306,18 @@ router.get('/summary', async (req, res) => {
                 badgeEmphasis: activeCampaign.badgeEmphasis || '',
                 treeSubtitle: activeCampaign.treeSubtitle || ''
             } : null,
-            newestPledges: recentPledges.map(anonymizePledge),
-            topBadgeEarners: buildBadgeEarners(badgeRows),
-            badgeBreakdown: buildBadgeBreakdown(badgeRows, activeCampaign),
-            treeVisitors: treeVisitors.map((visitor, index) => {
+            newestPledges: publicPledges.map(anonymizePledge),
+            topBadgeEarners: buildBadgeEarners(publicBadgeRows),
+            badgeBreakdown: buildBadgeBreakdown(publicBadgeRows, activeCampaign),
+            treeVisitors: publicTreeVisitors.map((visitor, index) => {
                 const metadata = parseMetadata(visitor.metadata);
-                const retention = String(visitor.data_retention || '').toLowerCase();
-                const canShowName = retention === 'longterm' || retention === 'indefinite';
                 const hasPledge = Boolean(visitor.comment && String(visitor.comment).trim());
                 const badgeKey = topicToBadgeKey(metadata.pledgeTopic, hasPledge);
                 const badge = topicToBadge(metadata.pledgeTopic, hasPledge);
 
                 return {
                     id: visitor.id,
-                    name: canShowName ? (visitor.name || `Visitor ${index + 1}`) : `Visitor ${index + 1}`,
+                    name: canShowName(visitor) ? (visitor.name || `Visitor ${index + 1}`) : `Visitor ${index + 1}`,
                     visit_count: Number(visitor.visit_count) || 1,
                     created_at: visitor.created_at,
                     badge,
@@ -289,3 +337,5 @@ router.get('/summary', async (req, res) => {
 });
 
 module.exports = router;
+// for the unit tests (tests/unit/pulsePublic.test.js)
+module.exports.publicWall = { canShowName, isFlagged, isPledgeApproved, isShownInPublic, buildBadgeEarners };
