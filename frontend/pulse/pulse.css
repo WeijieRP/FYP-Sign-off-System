@@ -119,32 +119,13 @@ h1 { margin: 0; font-size: calc(var(--u) * 2.6); line-height: 1.05; font-weight:
 .p-updated { font-size: calc(var(--u) * 0.8); color: var(--dim); white-space: nowrap; }
 
 /* ---------- the tree ---------- */
-.tree-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden;
-    background: radial-gradient(ellipse at 50% 55%, rgba(91, 227, 160, 0.16), transparent 62%); border-radius: calc(var(--u) * 0.8); }
-.tree-frame { position: relative; width: 100%; aspect-ratio: 1344 / 768; } /* pulse.js fitTreeFrame keeps it inside the stage */
-.tree-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: saturate(0.9) brightness(0.92); }
-.pulse-leaves { position: absolute; inset: 0; }
+.tree-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: calc(var(--u) * 0.8); background: #050B14; }
+.tree-live {
+    position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; border: 0;
+    transform: translate(-50%, -50%) scale(var(--tree-scale, 0.4)); pointer-events: none;
+    border-radius: calc(var(--u) * 0.8 / var(--tree-scale, 0.4)); background: var(--night);
+}
 .tree-legend { margin: 0; font-size: calc(var(--u) * 0.78); color: var(--dim); }
-
-.pulse-leaf {
-    position: absolute; transform: translate(-50%, -50%) rotate(var(--leaf-rotate, 0deg));
-    display: grid; place-items: center;
-    background-color: var(--pulse-leaf-color, #4a7c59);
-    -webkit-mask: var(--pulse-leaf-image) center / contain no-repeat;
-    mask: var(--pulse-leaf-image) center / contain no-repeat;
-    animation: leafSway 5s ease-in-out infinite;
-}
-.pulse-leaf.new { filter: drop-shadow(0 0 calc(var(--u) * 0.6) var(--pulse-leaf-color)); }
-@keyframes leafSway {
-    0%, 100% { transform: translate(-50%, -50%) rotate(var(--leaf-rotate, 0deg)); }
-    50% { transform: translate(-50%, -54%) rotate(calc(var(--leaf-rotate, 0deg) + 6deg)); }
-}
-.leaf-tag {
-    position: absolute; transform: translate(-50%, 0); white-space: nowrap; pointer-events: none;
-    padding: calc(var(--u) * 0.15) calc(var(--u) * 0.5); border-radius: 999px;
-    font-size: calc(var(--u) * 0.7); font-weight: 700; color: var(--night); background: var(--tag-color, var(--green));
-    box-shadow: 0 calc(var(--u) * 0.2) calc(var(--u) * 0.6) rgba(0, 0, 0, 0.35);
-}
 
 /* ---------- the featured pledge ---------- */
 .pledge-feature { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.7em;
@@ -224,7 +205,7 @@ h1 { margin: 0; font-size: calc(var(--u) * 2.6); line-height: 1.05; font-weight:
     .p-head { flex-wrap: wrap; }
     .p-kpis { grid-template-columns: repeat(2, 1fr); }
     .card { overflow: visible; }
-    .tree-stage { min-height: 60vw; }
+    .tree-stage { min-height: 56vw; }
     .pledge-feature { min-height: 12em; }
     .p-goal { min-height: 10em; }
     .goal-ring { height: 8em; }

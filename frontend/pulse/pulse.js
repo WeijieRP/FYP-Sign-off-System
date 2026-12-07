@@ -10,7 +10,8 @@
 //    function renderBadgeMix()        - Render badge breakdown bars in pulse view (DONE BY XY)
 //
 // 2. DIGITAL TREE PREVIEW
-//    leafPositions                    - Fixed pulse leaf positions so leaves stay connected visually (DONE BY XY)
+//    leafPositions                    - Fixed pulse leaf positions so leaves stay connected visually (DONE BY XY;
+//                                       now the real tree is shown instead: fitLiveTree)
 //    ultrawide no-scroll layout        - Supports 7m by 2m public display screens (DONE BY XY)
 //
 // FIND COMMAND
@@ -18,18 +19,10 @@
 // ============================================================
 
 const REFRESH_MS = 20000;
-const MAX_TREE_LEAVES = 54;
 
 if (new URLSearchParams(window.location.search).get('embed') === 'admin') {
     document.documentElement.classList.add('admin-embed');
 }
-
-const leafImages = [
-    '/assets/Tree/leaf/NewLeftLeaf.png',
-    '/assets/Tree/leaf/NewRightLeaf.png',
-    '/assets/Tree/leaf/OldLeftLeaf.png',
-    '/assets/Tree/leaf/OldRightLeaf.png'
-];
 
 const DEFAULT_PULSE_BADGE_COLORS = {
     'feedback-completer': '#4a7c59',
@@ -40,29 +33,6 @@ const DEFAULT_PULSE_BADGE_COLORS = {
     'governance-guardian': '#7c3aed',
     'social-champion': '#d97706'
 };
-
-const branchAnchors = [
-    { left: 42, top: 36 },
-    { left: 50, top: 31 },
-    { left: 58, top: 36 },
-    { left: 36, top: 45 },
-    { left: 48, top: 43 },
-    { left: 62, top: 45 },
-    { left: 43, top: 53 },
-    { left: 56, top: 53 }
-];
-
-const leafPositions = Array.from({ length: MAX_TREE_LEAVES }, (_, index) => {
-    const anchor = branchAnchors[index % branchAnchors.length];
-    const lap = Math.floor(index / branchAnchors.length);
-    const spreadX = (((index * 17) % 9) - 4) + ((lap % 3) - 1) * 2;
-    const spreadY = (((index * 11) % 7) - 3) + (lap % 2 ? 2 : -1);
-    return {
-        left: anchor.left + spreadX,
-        top: anchor.top + spreadY,
-        rotation: ((index * 37) % 50) - 25
-    };
-});
 
 function $(id) {
     return document.getElementById(id);
@@ -94,21 +64,6 @@ function escapeHtml(value) {
     return div.innerHTML;
 }
 
-function normalizeHexColor(value, fallback) {
-    const color = String(value || '').trim();
-    return /^#[0-9a-fA-F]{6}$/.test(color) ? color : fallback;
-}
-
-function getPulseLeafScale(visitor) {
-    const scale = Number(visitor?.leafScale);
-    return Number.isFinite(scale) ? Math.min(2, Math.max(0.4, scale)) : 1;
-}
-
-function getPulseBadgeColor(visitor) {
-    const badgeKey = visitor?.badgeKey || 'feedback-completer';
-    return normalizeHexColor(visitor?.badgeColor, DEFAULT_PULSE_BADGE_COLORS[badgeKey] || DEFAULT_PULSE_BADGE_COLORS['feedback-completer']);
-}
-
 function updateClock() {
     const now = new Date();
     setText('pulse-time', now.toLocaleTimeString('en-SG', {
@@ -126,9 +81,6 @@ function updateClock() {
 // The board fits the screen on a wall or a landscape screen (pulse.css FIT) and scrolls on a narrow or upright one.
 const scrollLayout = window.matchMedia('(max-width: 999px), (max-aspect-ratio: 5/4)');
 const PLEDGE_SECONDS = 8;     // each pledge shows this long before the next
-const NAMED_LEAVES = 6;       // the newest leaves carry a name tag
-const TREE_ASPECT = 1344 / 768; // /assets/Tree/stage4.png
-const TREE_CROP = 1.1;          // the tree may be this much wider than its panel: the picture's empty sides are cut off
 
 const BADGE_KEYS = {
     'Feedback Contributor': 'feedback-completer',
@@ -153,60 +105,18 @@ function fitPanels() {
     });
 }
 
-// The tree keeps its own shape, as large as its panel allows (a little larger than the panel's width: the
-// picture's empty sides are cut off), so the leaves stay on its branches.
-function fitTreeFrame() {
+// The real tree the wall shows (pulse.html #tree-live). It is drawn 1600 px wide, in the panel's own shape (both
+// trees fit any screen shape and fill it), and scaled down to the panel, so it fills the panel with no bands.
+function fitLiveTree() {
     const stage = $('pulse-tree');
-    const frame = $('tree-frame');
-    if (!stage || !frame) return;
+    const tree = $('tree-live');
+    if (!stage || !tree) return;
     const { width, height } = stage.getBoundingClientRect();
     if (!width || !height) return;
-    const frameWidth = Math.min(width * TREE_CROP, height * TREE_ASPECT);
-    frame.style.width = `${Math.floor(frameWidth)}px`;
-    frame.style.height = `${Math.floor(frameWidth / TREE_ASPECT)}px`;
-}
-
-// Where the leaves go: spots on the tree's own canopy (stage4leaves.png, the leaf area the 2D tree uses), read once
-// and spread out so each next spot is as far as possible from those already taken. The newest visitors get the
-// first spots, so their name tags are far apart. Until it is read, the fixed spots above (leafPositions).
-let canopySpots = null;
-function loadCanopySpots() {
-    const image = new Image();
-    image.onload = () => {
-        try {
-            const w = 240, h = Math.round(240 / TREE_ASPECT);
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const context = canvas.getContext('2d', { willReadFrequently: true });
-            context.drawImage(image, 0, 0, w, h);
-            const data = context.getImageData(0, 0, w, h).data;
-            const points = [];
-            for (let y = 0; y < h; y += 2) {
-                for (let x = 0; x < w; x += 2) {
-                    if (data[(y * w + x) * 4 + 3] > 120) points.push([x, y]);
-                }
-            }
-            if (points.length < MAX_TREE_LEAVES) return;
-            // start from the canopy's middle, then always the point farthest from every spot taken
-            const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
-            const cy = points.reduce((sum, p) => sum + p[1], 0) / points.length;
-            const distance = points.map(p => Math.hypot(p[0] - cx, p[1] - cy));
-            const spots = [];
-            for (let n = 0; n < MAX_TREE_LEAVES; n++) {
-                let best = 0;
-                for (let i = 1; i < points.length; i++) if (n === 0 ? distance[i] < distance[best] : distance[i] > distance[best]) best = i;
-                const [bx, by] = points[best];
-                spots.push({ left: (bx / w) * 100, top: (by / h) * 100, rotation: ((n * 37) % 50) - 25 });
-                for (let i = 0; i < points.length; i++) distance[i] = Math.min(n === 0 ? Infinity : distance[i], Math.hypot(points[i][0] - bx, points[i][1] - by));
-            }
-            canopySpots = spots;
-            renderTree(lastTreeVisitors);
-        } catch (error) {
-            console.warn('The canopy could not be read; the leaves keep their fixed spots.', error);
-        }
-    };
-    image.src = '/assets/Tree/stage4leaves.png';
+    const drawWidth = 1600;
+    const drawHeight = Math.round(drawWidth * (height / width));
+    tree.style.height = `${drawHeight}px`;
+    tree.style.setProperty('--tree-scale', (width / drawWidth).toFixed(4));
 }
 
 // Numbers count up (or down) to their new value.
@@ -331,46 +241,6 @@ function renderBadgeBreakdown(items) {
     }).join('');
 }
 
-let lastTreeVisitors = [];
-
-function renderTree(visitors) {
-    lastTreeVisitors = Array.isArray(visitors) ? visitors : [];
-    const container = $('pulse-leaves');
-    const frame = $('tree-frame');
-    if (!container || !frame) return;
-    fitTreeFrame();
-    const frameWidth = frame.getBoundingClientRect().width || 600;
-
-    const visibleVisitors = lastTreeVisitors.slice(0, MAX_TREE_LEAVES);
-    const spots = canopySpots || leafPositions;
-    const leaves = visibleVisitors.map((visitor, index) => {
-        const position = spots[index];
-        const isNew = index < NAMED_LEAVES;
-        const image = leafImages[index % leafImages.length];
-        const size = Math.round(frameWidth * (isNew ? 0.05 : 0.036) * getPulseLeafScale(visitor));
-        const badgeColor = getPulseBadgeColor(visitor);
-        const delay = (index % 8) * -0.6;
-        return `
-            <div class="pulse-leaf${isNew ? ' new' : ''}"
-                title="${escapeHtml(visitor.name || 'Visitor')} - ${escapeHtml(visitor.badge || 'Feedback Contributor')}"
-                style="left: ${position.left}%; top: ${position.top}%; width: ${size}px; height: ${size}px;
-                    --pulse-leaf-image: url('${image}'); --pulse-leaf-color: ${badgeColor};
-                    --leaf-rotate: ${position.rotation}deg; animation-delay: ${delay}s;"></div>
-        `;
-    });
-    // name tags for the newest leaves, under each leaf
-    const tags = visibleVisitors.slice(0, NAMED_LEAVES).map((visitor, index) => {
-        const position = spots[index];
-        const size = frameWidth * 0.05 * getPulseLeafScale(visitor);
-        // a tag near either side of the tree is lined up to stay inside the panel, never cut off
-        const visible = (1 - 1 / TREE_CROP) * 50 + 4; // % of the tree hidden on each side, plus a margin
-        const shift = position.left < visible + 12 ? '0%' : position.left > 100 - visible - 12 ? '-100%' : '-50%';
-        const left = Math.min(100 - visible, Math.max(visible, position.left));
-        return `<span class="leaf-tag" style="left: ${left}%; top: calc(${position.top}% + ${Math.round(size * 0.55)}px); transform: translate(${shift}, 0); --tag-color: ${getPulseBadgeColor(visitor)};">${escapeHtml(visitor.name || 'Visitor')}</span>`;
-    });
-    container.innerHTML = leaves.join('') + tags.join('');
-}
-
 async function loadPulse() {
     try {
         const response = await fetch('/api/pulse/summary', {
@@ -386,7 +256,6 @@ async function loadPulse() {
         renderPledges(data.newestPledges || []);
         renderBadgeEarners(data.topBadgeEarners || []);
         renderBadgeBreakdown(data.badgeBreakdown || []);
-        renderTree(data.treeVisitors || []);
         setText('last-updated', `Updated ${formatTime(data.generatedAt)}`);
         fitPanels();
     } catch (error) {
@@ -398,12 +267,13 @@ async function loadPulse() {
 let resizeTimer = null;
 function relayout() {
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => { renderTree(lastTreeVisitors); fitPanels(); }, 150);
+    resizeTimer = window.setTimeout(() => { fitLiveTree(); fitPanels(); }, 150);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     updateClock();
-    loadCanopySpots();
+    fitLiveTree();
+    if ('ResizeObserver' in window && $('pulse-tree')) new ResizeObserver(fitLiveTree).observe($('pulse-tree'));
     loadPulse();
     setInterval(updateClock, 1000);
     setInterval(loadPulse, REFRESH_MS);

@@ -68,21 +68,20 @@
             </article>
         </section>
 
-        <section class="card p-tree" aria-label="Growing digital tree">
+        <section class="card p-tree" aria-label="The digital tree on the wall, live">
             <div class="card-head">
                 <div>
                     <p class="card-eyebrow">Growing digital tree</p>
-                    <h2>Every pledge adds a leaf</h2>
+                    <h2>The tree on the wall, live</h2>
                 </div>
                 <span id="last-updated" class="p-updated">Updating…</span>
             </div>
+            <!-- the real tree the wall shows (2D or 3D, as the admin chose: /tree/ goes to the chosen one), drawn at
+                 1600 x 900 like a wall-layout tile and scaled to fit the panel (pulse.js fitLiveTree) -->
             <div class="tree-stage" id="pulse-tree">
-                <div class="tree-frame" id="tree-frame">
-                    <img class="tree-base" src="/assets/Tree/stage4.png" alt="The digital tree">
-                    <div id="pulse-leaves" class="pulse-leaves"></div>
-                </div>
+                <iframe id="tree-live" class="tree-live" src="/tree/?tile=tree" title="The digital tree, live" tabindex="-1"></iframe>
             </div>
-            <p class="tree-legend">The newest leaves are named and glow; every leaf is a visitor, in their badge colour.</p>
+            <p class="tree-legend">The same tree as on the wall: every leaf is a visitor, and new leaves fly in as pledges arrive.</p>
         </section>
 
         <section class="card p-pledge fit" aria-label="Newest anonymous pledges">
